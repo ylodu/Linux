@@ -1,0 +1,76 @@
+:root {
+  --font-sans: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  --radius: 4px;
+}
+
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-soft: #f4f4f2;
+  --surface: #ffffff;
+  --text: #141414;
+  --text-muted: #666666;
+  --border: #dcdcd8;
+  --accent: #c81e1e;
+  --accent-soft: #fdecec;
+  --ok: #1a7f37;
+  --ok-soft: #eaf6ee;
+  --code-bg: #f2f2f0;
+  --code-text: #1f1f1f;
+  /* 浅色主题下命令面板也为浅色 */
+  --term-bg: #f7f7f4;
+  --term-text: #1c1c1e;
+  --term-prompt: #157347;
+  --term-error: #c81e1e;
+  --term-dir: #0b5cad;
+  --term-muted: #7b7b78;
+  --term-bar-bg: #ebebe7;
+  --term-bar-text: #333333;
+  --term-border: #d5d5cf;
+  --term-btn-bg: #ffffff;
+  --term-btn-text: #222222;
+  --term-btn-border: #c6c6bf;
+  --term-tag-text: #ffffff;
+  --topbar-bg: #ffffff;
+  --panel-bg: #ffffff;
+  --panel-card-bg: #ffffff;
+  --panel-filter-bg: #f7f7f5;
+  --badge-ppt-bg: #eeeeec;
+  --badge-ppt-text: #444444;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a0b0e;
+  --bg-soft: #15171c;
+  --surface: #1e2128;
+  --text: #ededee;
+  --text-muted: #a3a8b0;
+  --border: #363c48;
+  --accent: #ff6b6b;
+  --accent-soft: #3d1d1d;
+  --ok: #5fcc84;
+  --ok-soft: #16301f;
+  --code-bg: #22262e;
+  --code-text: #ededee;
+  --term-bg: #060709;
+  --term-text: #ececec;
+  --term-prompt: #7fdca1;
+  --term-error: #ff7a7a;
+  --term-dir: #79bfff;
+  --term-muted: #8b929c;
+  --term-bar-bg: #1c2027;
+  --term-bar-text: #d8dbe0;
+  --term-border: #333a46;
+  --term-btn-bg: #2a303a;
+  --term-btn-text: #eceef1;
+  --term-btn-border: #475061;
+  --term-tag-text: #0a0b0e;
+  --topbar-bg: #121419;
+  --panel-bg: #121419;
+  --panel-card-bg: #1e2128;
+  --panel-filter-bg: #171a20;
+  --badge-ppt-bg: #2b3039;
+  --badge-ppt-text: #d0d4da;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
