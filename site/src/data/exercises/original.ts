@@ -24,8 +24,15 @@ import {
   raidOf,
   sizeOf,
   swapActive,
+  tarOptionLetters,
   user,
   userInGroup,
+  cdTargets,
+  entryPaths,
+  mdadmAction,
+  ranEntry,
+  ranMkfs,
+  ranTouching,
 } from '../../vm/checks';
 import { choice, opts, st, task } from './helpers';
 
@@ -256,7 +263,7 @@ export const originalTasks: Exercise[] = [
     ],
     checks: [
       ck('内核版本已通过 uname -r 查看', (_s, log) => ranWith(log, 'uname', (argv) => argv.includes('-r') || argv.includes('-a'))),
-      ck('查看了 /etc/redhat-release', (_s, log) => rawIncludes(log, '/etc/redhat-release')),
+      ck('查看了 /etc/redhat-release', (_s, log) => ['cat', 'head', 'tail', 'less', 'more'].some((n) => ranTouching(log, n, '/etc/redhat-release'))),
       ck('主机名已改为 Web01', (s) => s.hostname === 'Web01'),
       ck('默认运行目标已设为 multi-user.target 并查看', (s, log) =>
         s.defaultTarget === 'multi-user.target' &&
@@ -285,10 +292,10 @@ export const originalTasks: Exercise[] = [
         return out.trimEnd() === expected;
       }),
       ck('用 head -n 5 与 tail -n 3 分别截取并写入了 report.txt', (_s, log) =>
-        ranWith(log, 'head', (argv) => argv.join(' ').includes('5') && argv.join(' ').includes('/etc/passwd')) &&
-        ranWith(log, 'tail', (argv) => argv.join(' ').includes('3') && argv.join(' ').includes('/etc/passwd')) &&
+        ranEntry(log, 'head', (e) => /(^|\s)(-n\s*5|-5)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd')) &&
+        ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*3|-3)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd')) &&
         rawIncludes(log, 'report.txt')),
-      ck('用 cat 查看了 report.txt', (_s, log) => ranWith(log, 'cat', (argv) => argv.join(' ').includes('report.txt'))),
+      ck('用 cat 查看了 report.txt', (_s, log) => ranTouching(log, 'cat', '/root/report.txt')),
     ],
   }),
   task({
@@ -310,8 +317,8 @@ export const originalTasks: Exercise[] = [
       }),
       ck('ssh_bak.tar.gz 已生成且包含 sshd_config', (s, log) =>
         exists(s, '/root/ssh_bak.tar.gz') && archiveHas(s, '/root/ssh_bak.tar.gz', 'sshd_config') &&
-        ranWith(log, 'tar', (argv) => /c/.test(argv[1] ?? '') && argv.join(' ').includes('ssh_bak.tar.gz'))),
-      ck('用 tar -tzvf 不解压查看了包内容', (_s, log) => ranWith(log, 'tar', (argv) => /t/.test(argv[1] ?? '') && argv.join(' ').includes('ssh_bak.tar.gz'))),
+        ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('c') && argv.join(' ').includes('ssh_bak.tar.gz'))),
+      ck('用 tar -tzvf 不解压查看了包内容', (_s, log) => ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('t') && argv.join(' ').includes('ssh_bak.tar.gz'))),
     ],
   }),
   task({
@@ -389,7 +396,7 @@ export const originalTasks: Exercise[] = [
       ck('/srv/share 属主 root:devs，权限 750', (s) => ownerIs(s, '/srv/share', 'root', 'devs') && hasMode(s, '/srv/share', '750')),
       ck('readme.txt 上 user2 拥有读写 ACL（rw-）', (s) => aclHas(s, '/srv/share/readme.txt', 'u', 'user2', 'rw-')),
       ck('readme.txt 带不可修改属性 i', (s) => attrHas(s, '/srv/share/readme.txt', 'i')),
-      ck('用 ls -l 查看了 readme.txt', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'l') && argv.join(' ').includes('readme.txt'))),
+      ck('用 ls -l 查看了 readme.txt', (_s, log) => ranTouching(log, 'ls', '/srv/share/readme.txt', (argv) => hasFlag(argv, 'l')) || ranTouching(log, 'ls', '/srv/share', (argv) => hasFlag(argv, 'l'))),
     ],
   }),
   task({
@@ -459,10 +466,10 @@ export const originalTasks: Exercise[] = [
         ranWith(log, 'vgcreate', (argv) => argv.join(' ').includes('vg0') && argv.join(' ').includes('/dev/sdd1')) &&
         ranWith(log, 'lvcreate', (argv) => argv.join(' ').includes('200M') && argv.join(' ').includes('lv0') && argv.join(' ').includes('vg0'))),
       ck('完成过 mkfs.xfs、挂载、vgextend 与 lvextend +100M', (_s, log) =>
-        ranWith(log, 'mkfs.xfs', (argv) => argv.includes('/dev/vg0/lv0')) &&
+        ranMkfs(log, '/dev/vg0/lv0', 'xfs') &&
         ranWith(log, 'mount', (argv) => argv.join(' ').includes('/dev/vg0/lv0') && argv.join(' ').includes('/mnt/lv0')) &&
         ranWith(log, 'vgextend', (argv) => argv.join(' ').includes('vg0') && argv.join(' ').includes('/dev/sdd2')) &&
-        ranWith(log, 'lvextend', (argv) => argv.join(' ').includes('+100M') && argv.join(' ').includes('/dev/vg0/lv0'))),
+        ranWith(log, 'lvextend', (argv) => argv.join(' ').toLowerCase().includes('+100m') && argv.join(' ').includes('/dev/vg0/lv0'))),
       ck('已按顺序卸载并删除 LV → VG → PV（最终清理干净）', (s, log) =>
         s.lvm.lvs.length === 0 && s.lvm.vgs.length === 0 && s.lvm.pvs.length === 0 &&
         ranWith(log, 'umount', (argv) => argv.join(' ').includes('/dev/vg0/lv0')) &&
@@ -496,7 +503,7 @@ export const originalTasks: Exercise[] = [
         if (!arr) return false;
         return arr.level === 5 && arr.raidDevices === 3 && arr.members.filter((m) => m.state === 'active').length === 3 && arr.members.filter((m) => m.state === 'spare').length === 1;
       }),
-      ck('/dev/md0 已格式化为 xfs 并挂载到 /media/md0', (s, log) => fsType(s, '/dev/md0') === 'xfs' && mounted(s, '/dev/md0', '/media/md0') && ranWith(log, 'mdadm', (argv) => argv.includes('--detail'))),
+      ck('/dev/md0 已格式化为 xfs 并挂载到 /media/md0', (s, log) => fsType(s, '/dev/md0') === 'xfs' && mounted(s, '/dev/md0', '/media/md0') && ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'detail'))),
     ],
   }),
   task({
@@ -523,7 +530,10 @@ export const originalTasks: Exercise[] = [
         const u = user(s, 'dev01');
         return !!u && u.passwordSet && u.minDays === 2 && u.maxDays === 60 && u.warnDays === 7;
       }),
-      ck('配置过共享目录权限 2770 与 user2 的读 ACL', (_s, log) => rawIncludes(log, '2770') && rawIncludes(log, 'chown root:project_x') && log.some((e) => e.raw.includes('setfacl') && e.raw.includes('user2'))),
+      ck('配置过共享目录权限 2770 与 user2 的读 ACL', (_s, log) =>
+        rawIncludes(log, '2770') &&
+        log.some((e) => e.argv[0] === 'chown' && e.argv.some((a) => /^root[:.]project_x$/.test(a))) &&
+        log.some((e) => e.argv[0] === 'setfacl' && e.argv.join(' ').includes('user2'))),
       ck('dev01 身份下在共享目录创建过 note.txt', (_s, log) =>
         log.some((e) => e.argv[0] === 'su' && e.argv.includes('dev01')) &&
         ranWith(log, 'touch', (argv) => argv.join(' ').includes('note.txt'))),
@@ -532,7 +542,7 @@ export const originalTasks: Exercise[] = [
         archiveHas(s, '/tmp/project_x.tar.gz', 'project_x/README.txt') &&
         archiveHas(s, '/tmp/project_x.tar.gz', 'project_x/note.txt') &&
         notExists(s, '/srv/project_x') &&
-        ranWith(log, 'tar', (argv) => /t/.test(argv[1] ?? '') && argv.join(' ').includes('project_x.tar.gz'))),
+        ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('t') && argv.join(' ').includes('project_x.tar.gz'))),
     ],
   }),
   task({
@@ -557,7 +567,7 @@ export const originalTasks: Exercise[] = [
       }),
       ck('/dev/sdd1 已自动挂载到 /mnt/data（fstab 生效），sdd2 为活动 swap', (s) => fstabHas(s, '/dev/sdd1', '/mnt/data', 'xfs') && mounted(s, '/dev/sdd1', '/mnt/data') && swapActive(s, '/dev/sdd2')),
       ck('/mnt/data/backup 权限 750，log.txt 带 +a 属性且已追加 ok', (s) => hasMode(s, '/mnt/data/backup', '750') && attrHas(s, '/mnt/data/backup/log.txt', 'a') && (contentOf(s, '/mnt/data/backup/log.txt') ?? '').includes('ok')),
-      ck('/tmp/backup.tar.gz 包含 backup/log.txt', (s, log) => exists(s, '/tmp/backup.tar.gz') && archiveHas(s, '/tmp/backup.tar.gz', 'backup/log.txt') && ranWith(log, 'tar', (argv) => /t/.test(argv[1] ?? ''))),
+      ck('/tmp/backup.tar.gz 包含 backup/log.txt', (s, log) => exists(s, '/tmp/backup.tar.gz') && archiveHas(s, '/tmp/backup.tar.gz', 'backup/log.txt') && ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('t'))),
       ck('执行过 reboot 并用 df -Th、free -h 验证', (_s, log) =>
         log.some((e) => e.argv[0] === 'reboot' || (e.argv[0] === 'shutdown' && e.argv.includes('-r'))) &&
         ranWith(log, 'df', (argv) => hasFlag(argv, 'T')) && ranWith(log, 'free', (argv) => hasFlag(argv, 'h'))),

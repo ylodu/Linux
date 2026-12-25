@@ -64,7 +64,16 @@ export default function App() {
           {theme === 'dark' ? '切换到浅色' : '切换到深色'}
         </button>
       </header>
-      <main>{isVm ? <VmPage /> : <NotesPage focusNoteId={focusNoteId} />}</main>
+      <main>
+        {/* 两个页面都保持挂载、只切换显示，这样在考点与虚拟机之间来回切换时，
+            虚拟机里的终端输出、未提交的输入、命令历史、vim 编辑内容都不会丢 */}
+        <div style={{ display: isVm ? 'contents' : 'none' }}>
+          <VmPage active={isVm} />
+        </div>
+        <div style={{ display: isVm ? 'none' : 'contents' }}>
+          <NotesPage focusNoteId={focusNoteId} />
+        </div>
+      </main>
     </>
   );
 }

@@ -18,6 +18,16 @@ import {
   ranWith,
   rawIncludes,
   sizeOf,
+  tarOptionLetters,
+  hasRecursiveForce,
+  cdTargets,
+  cdWentToParent,
+  entryPaths,
+  ranEntry,
+  ranTouching,
+  ranCopyTo,
+  findStartAbs,
+  grepContext,
 } from '../../vm/checks';
 import { st, task } from './helpers';
 
@@ -36,9 +46,9 @@ export const ppt2: TaskExercise[] = [
       st('使用绝对路径切换到 /boot/grub2 目录下。', 'cd /boot/grub2'),
     ],
     checks: [
-      ck('已用 cd 进入 /etc 并用 pwd 查看路径', (_s, log) => ranHaving(log, 'cd', '/etc') && ran(log, 'pwd')),
-      ck('进入过 /etc 的子目录（/etc/ssh）', (_s, log) => ranWith(log, 'cd', (argv) => argv.includes('ssh'))),
-      ck('用 cd .. 返回过父目录', (_s, log) => ranWith(log, 'cd', (argv) => argv.includes('..'))),
+      ck('已用 cd 进入 /etc 并用 pwd 查看路径', (_s, log) => cdTargets(log).includes('/etc') && ran(log, 'pwd')),
+      ck('进入过 /etc 的子目录（/etc/ssh）', (_s, log) => cdTargets(log).includes('/etc/ssh')),
+      ck('用 cd .. 返回过父目录', (_s, log) => cdWentToParent(log)),
       ck('用 ls -a 查看了包含隐藏文件的内容', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a'))),
       ck('当前位于 /boot/grub2', (s) => s.cwd === '/boot/grub2'),
     ],
@@ -56,8 +66,8 @@ export const ppt2: TaskExercise[] = [
       st('使用命令以长格式显示当前目录下所有文件和目录的详细信息。', 'ls -l'),
     ],
     checks: [
-      ck('曾无参数 cd 回家目录', (_s, log) => ranWith(log, 'cd', (argv) => argv.length === 1 || argv.includes('~'))),
-      ck('用绝对路径进入过 /var/log', (_s, log) => ranHaving(log, 'cd', '/var/log')),
+      ck('曾无参数 cd 回家目录', (_s, log) => cdTargets(log).includes('/root')),
+      ck('用绝对路径进入过 /var/log', (_s, log) => cdTargets(log).includes('/var/log')),
       ck('用 pwd 查看过路径', (_s, log) => ran(log, 'pwd')),
       ck('用 ls -l 查看了长格式', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'l'))),
       ck('当前位于 /var', (s) => s.cwd === '/var'),
@@ -76,9 +86,9 @@ export const ppt2: TaskExercise[] = [
       st('使用命令以递归的方式显示当前目录及其所有子目录中的所有内容。', 'ls -R'),
     ],
     checks: [
-      ck('用 cd / 进入根目录', (_s, log) => ranWith(log, 'cd', (argv) => argv.includes('/'))),
+      ck('用 cd / 进入根目录', (_s, log) => cdTargets(log).includes('/')),
       ck('用 ls -a 查看隐藏文件', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a'))),
-      ck('用相对路径 cd boot/grub2 进入目录', (_s, log) => ranWith(log, 'cd', (argv) => argv.join(' ').includes('boot/grub2'))),
+      ck('用相对路径 cd boot/grub2 进入目录', (_s, log) => cdTargets(log).includes('/boot/grub2')),
       ck('用 pwd 查看了路径', (_s, log) => ran(log, 'pwd')),
       ck('用 ls -R 递归查看', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'R'))),
       ck('当前位于 /boot/grub2', (s) => s.cwd === '/boot/grub2'),
@@ -97,10 +107,10 @@ export const ppt2: TaskExercise[] = [
       st('使用相对路径，退回到上一级目录（即系统的根目录 /）。', 'cd ..'),
     ],
     checks: [
-      ck('用绝对路径进入 /usr/share', (_s, log) => ranHaving(log, 'cd', '/usr/share')),
-      ck('用相对路径进入 ../bin', (_s, log) => ranWith(log, 'cd', (argv) => argv.join(' ').includes('../bin'))),
+      ck('用绝对路径进入 /usr/share', (_s, log) => cdTargets(log).includes('/usr/share')),
+      ck('用相对路径进入 ../bin', (_s, log) => cdTargets(log).includes('/usr/bin')),
       ck('用 pwd 验证路径', (_s, log) => ran(log, 'pwd')),
-      ck('进入了 /home 并退回上一级', (_s, log) => ranHaving(log, 'cd', '/home') && ranWith(log, 'cd', (argv) => argv.includes('..'))),
+      ck('进入了 /home 并退回上一级', (_s, log) => cdTargets(log).includes('/home') && (cdWentToParent(log) || cdTargets(log).includes('/'))),
       ck('当前位于根目录 /', (s) => s.cwd === '/'),
     ],
   }),
@@ -121,15 +131,15 @@ export const ppt2: TaskExercise[] = [
       st('使用特殊的参数查看 /etc/passwd 文件，要求跳过开头的部分，直接从第 16 行开始一直显示到文件末尾。', 'tail -n +16 /etc/passwd'),
     ],
     checks: [
-      ck('用 head -n 5 查看前 5 行', (_s, log) => ranHaving(log, 'head', '5', '/etc/passwd')),
-      ck('用 tail -n 5 查看最后 5 行', (_s, log) => ranWith(log, 'tail', (argv) => argv.join(' ').includes('5') && argv.join(' ').includes('/etc/passwd'))),
-      ck('用 pwd 确认路径并用相对路径进入 /etc', (_s, log) => ran(log, 'pwd') && ranWith(log, 'cd', (argv) => argv.includes('etc'))),
+      ck('用 head -n 5 查看前 5 行', (_s, log) => ranEntry(log, 'head', (e) => /(^|\s)(-n\s*5|-5)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
+      ck('用 tail -n 5 查看最后 5 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*5|-5)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
+      ck('用 pwd 确认路径并用相对路径进入 /etc', (_s, log) => ran(log, 'pwd') && cdTargets(log).includes('/etc')),
       ck('用 ls -laR（含 a 与 R）递归列出隐藏文件', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a') && hasFlag(argv, 'R'))),
-      ck('从 /usr/local/bin 用相对路径切到 ../share', (_s, log) => ranHaving(log, 'cd', '/usr/local/bin') && ranWith(log, 'cd', (argv) => argv.join(' ').includes('../share'))),
-      ck('用 more 查看过 /etc/fstab', (_s, log) => ranHaving(log, 'more', '/etc/fstab')),
-      ck('用 cat -n 查看 /etc/profile（每行编号）', (_s, log) => ranWith(log, 'cat', (argv) => hasFlag(argv, 'n') && argv.join(' ').includes('/etc/profile'))),
-      ck('用 tail -n 12 查看最后 12 行', (_s, log) => ranWith(log, 'tail', (argv) => argv.join(' ').includes('12') && argv.join(' ').includes('/etc/passwd'))),
-      ck('用 tail -n +16 从第 16 行显示到末尾', (_s, log) => ranWith(log, 'tail', (argv) => argv.join(' ').includes('+16') && argv.join(' ').includes('/etc/passwd'))),
+      ck('从 /usr/local/bin 用相对路径切到 ../share', (_s, log) => cdTargets(log).includes('/usr/local/bin') && cdTargets(log).includes('/usr/local/share')),
+      ck('用 more 查看过 /etc/fstab', (_s, log) => ranTouching(log, 'more', '/etc/fstab')),
+      ck('用 cat -n 查看 /etc/profile（每行编号）', (_s, log) => ranEntry(log, 'cat', (e) => hasFlag(e.argv, 'n') && entryPaths(e).includes('/etc/profile'))),
+      ck('用 tail -n 12 查看最后 12 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*12|-12)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
+      ck('用 tail -n +16 从第 16 行显示到末尾', (_s, log) => ranEntry(log, 'tail', (e) => e.raw.includes('+16') && entryPaths(e).includes('/etc/passwd'))),
     ],
   }),
   task({
@@ -142,17 +152,19 @@ export const ppt2: TaskExercise[] = [
       st('在 MyProjects 目录下创建一个文本文件 README.txt，写入内容 "Welcome to MyProjects"。', 'echo "Welcome to MyProjects" > ~/MyProjects/README.txt'),
       st('使用 cp 命令将 README.txt 复制到 ProjectA 和 ProjectB 目录下。', 'cp ~/MyProjects/README.txt ~/MyProjects/ProjectA/\ncp ~/MyProjects/README.txt ~/MyProjects/ProjectB/'),
       st('使用 cat 命令查看 ProjectA 和 ProjectB 目录下 README.txt 文件的内容，确保复制成功。', 'cat ~/MyProjects/ProjectA/README.txt\ncat ~/MyProjects/ProjectB/README.txt'),
-      st('尝试使用 rmdir 删除 MyProjects（会失败，体会非空目录不能删）；先删除两个子目录下的 README.txt，再删除 ProjectA、ProjectB，最后删除 MyProjects。', 'rmdir ~/MyProjects\nrm ~/MyProjects/ProjectA/README.txt ~/MyProjects/ProjectB/README.txt\nrmdir ~/MyProjects/ProjectA ~/MyProjects/ProjectB\nrmdir ~/MyProjects'),
+      st('尝试使用 rmdir 删除 MyProjects（会失败，体会非空目录不能删）；先删除两个子目录下的 README.txt，再删除 ProjectA、ProjectB，最后删除 MyProjects。', 'rmdir ~/MyProjects\nrm ~/MyProjects/README.txt ~/MyProjects/ProjectA/README.txt ~/MyProjects/ProjectB/README.txt\nrmdir ~/MyProjects/ProjectA ~/MyProjects/ProjectB\nrmdir ~/MyProjects'),
       st('清理：确保所有创建的文件和目录都已被删除，家目录恢复原状。', 'ls -la ~'),
     ],
     checks: [
       ck('创建并写出了 Welcome to MyProjects', (_s, log) => rawIncludes(log, 'Welcome to MyProjects') && rawIncludes(log, 'README.txt')),
       ck('用 cp 复制到 ProjectA 与 ProjectB', (_s, log) =>
-        ranWith(log, 'cp', (argv) => argv.join(' ').includes('ProjectA')) && ranWith(log, 'cp', (argv) => argv.join(' ').includes('ProjectB'))),
+        ranCopyTo(log, '/root/MyProjects/README.txt', '/root/MyProjects/ProjectA') &&
+        ranCopyTo(log, '/root/MyProjects/README.txt', '/root/MyProjects/ProjectB')),
       ck('用 cat 查看了两个 README.txt', (_s, log) =>
-        ranWith(log, 'cat', (argv) => argv.join(' ').includes('ProjectA') && argv.join(' ').includes('README')) &&
-        ranWith(log, 'cat', (argv) => argv.join(' ').includes('ProjectB') && argv.join(' ').includes('README'))),
-      ck('尝试过 rmdir MyProjects（非空失败）', (_s, log) => ranWith(log, 'rmdir', (argv) => argv.join(' ').includes('MyProjects'))),
+        ranTouching(log, 'cat', '/root/MyProjects/ProjectA/README.txt') &&
+        ranTouching(log, 'cat', '/root/MyProjects/ProjectB/README.txt')),
+      ck('尝试过 rmdir MyProjects（非空失败）', (_s, log) =>
+        log.some((e) => e.argv[0] === 'rmdir' && entryPaths(e).includes('/root/MyProjects'))),
       ck('家目录 MyProjects 已清理干净', (s) => notExists(s, '/root/MyProjects')),
     ],
   }),
@@ -171,8 +183,8 @@ export const ppt2: TaskExercise[] = [
     checks: [
       ck('/root/SysBackup/Config/network.conf 内容正确', (s) => contentOf(s, '/root/SysBackup/Config/network.conf') === 'IP=192.168.1.100\n'),
       ck('/root/SysBackup/Logs/network.conf.bak 已重命名且内容正确', (s) => contentOf(s, '/root/SysBackup/Logs/network.conf.bak') === 'IP=192.168.1.100\n'),
-      ck('用 ls -l 查看了 Logs 目录', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'l') && argv.join(' ').includes('Logs'))),
-      ck('用 cat 查看了 Config 下的文件', (_s, log) => ranWith(log, 'cat', (argv) => argv.join(' ').includes('Config/network.conf'))),
+      ck('用 ls -l 查看了 Logs 目录', (_s, log) => ranTouching(log, 'ls', '/root/SysBackup/Logs', (argv) => hasFlag(argv, 'l'))),
+      ck('用 cat 查看了 Config 下的文件', (_s, log) => ranTouching(log, 'cat', '/root/SysBackup/Config/network.conf')),
       ck('SysBackup 仍存在（rmdir 非空目录失败）', (s) => isDir(s, '/root/SysBackup')),
     ],
   }),
@@ -190,11 +202,11 @@ export const ppt2: TaskExercise[] = [
       st('用 ls 确认 WorkSpace 下只剩 Data，且 Data 中有 profile。', 'ls ~/WorkSpace\nls ~/WorkSpace/Data'),
     ],
     checks: [
-      ck('cp 复制了 /etc/profile 到 Data', (_s, log) => ranWith(log, 'cp', (argv) => argv.join(' ').includes('/etc/profile') && argv.join(' ').includes('Data'))),
+      ck('cp 复制了 /etc/profile 到 Data', (_s, log) => ranCopyTo(log, '/etc/profile', '/root/WorkSpace/Data')),
       ck('/root/WorkSpace/Data/profile 存在', (s) => contentOf(s, '/root/WorkSpace/Data/profile') === contentOf(s, '/etc/profile')),
-      ck('用 head -n 6 查看前 6 行', (_s, log) => ranWith(log, 'head', (argv) => argv.join(' ').includes('6') && argv.join(' ').includes('profile'))),
-      ck('用 tail -n 8 查看最后 8 行', (_s, log) => ranWith(log, 'tail', (argv) => argv.join(' ').includes('8') && argv.join(' ').includes('profile'))),
-      ck('EmptyTemp 已用 rmdir 删除', (s, log) => notExists(s, '/root/WorkSpace/EmptyTemp') && ranWith(log, 'rmdir', (argv) => argv.join(' ').includes('EmptyTemp'))),
+      ck('用 head -n 6 查看前 6 行', (_s, log) => ranEntry(log, 'head', (e) => /(^|\s)(-n\s*6|-6)(\s|$)/.test(e.raw) && entryPaths(e).some((p) => p === '/root/WorkSpace/Data/profile' || p.endsWith('/profile')))),
+      ck('用 tail -n 8 查看最后 8 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*8|-8)(\s|$)/.test(e.raw) && entryPaths(e).some((p) => p === '/root/WorkSpace/Data/profile'))),
+      ck('EmptyTemp 已用 rmdir 删除', (s, log) => notExists(s, '/root/WorkSpace/EmptyTemp') && ranTouching(log, 'rmdir', '/root/WorkSpace/EmptyTemp')),
     ],
   }),
   task({
@@ -212,11 +224,17 @@ export const ppt2: TaskExercise[] = [
     ],
     checks: [
       ck('用 touch -d 20260808 修改过时间', (_s, log) => ranWith(log, 'touch', (argv) => argv.join(' ').includes('20260808'))),
-      ck('用 ls -l 验证过 test_file 时间', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'l') && argv.join(' ').includes('test_file'))),
-      ck('用 mv 改名并移动到 /tmp', (_s, log) => ranWith(log, 'mv', (argv) => argv.join(' ').includes('backup_file')) && rawIncludes(log, '/tmp/')),
-      ck('用 rm -f 无提示删除了 /tmp/backup_file', (_s, log) => ranWith(log, 'rm', (argv) => hasFlag(argv, 'f') && argv.join(' ').includes('/tmp/backup_file'))),
-      ck('用 rpm -qf 反查 /etc/passwd 所属软件包', (_s, log) => ranWith(log, 'rpm', (argv) => argv.join(' ').includes('-qf') && argv.join(' ').includes('/etc/passwd'))),
-      ck('用 whereis 查找 rpm 位置', (_s, log) => ranWith(log, 'whereis', (argv) => argv.includes('rpm'))),
+      ck('用 ls -l 验证过 test_file 时间', (_s, log) => ranTouching(log, 'ls', '/root/test_file', (argv) => hasFlag(argv, 'l'))),
+      ck('用 mv 改名并移动到 /tmp', (_s, log) =>
+        ranEntry(log, 'mv', (e) => {
+          const p = entryPaths(e);
+          const dest = p[p.length - 1] ?? '';
+          return p.slice(0, -1).some((s) => s === '/root/backup_file' || s === '/root/test_file') && (dest === '/tmp' || dest === '/tmp/backup_file');
+        })),
+      ck('用 rm -f 无提示删除了 /tmp/backup_file', (_s, log) =>
+        log.some((e) => e.argv[0] === 'rm' && hasFlag(e.argv, 'f') && entryPaths(e).includes('/tmp/backup_file'))),
+      ck('用 rpm -qf 反查 /etc/passwd 所属软件包', (_s, log) => ranEntry(log, 'rpm', (e) => e.argv.join(' ').includes('-qf') && entryPaths(e).includes('/etc/passwd'))),
+      ck('用 whereis 查找 rpm 位置', (_s, log) => ranWith(log, 'whereis', (argv) => argv.slice(1).includes('rpm'))),
       ck('文件均已清理（家目录与 /tmp 无残留）', (s) => notExists(s, '/root/test_file') && notExists(s, '/root/backup_file') && notExists(s, '/tmp/backup_file')),
     ],
   }),
@@ -235,11 +253,19 @@ export const ppt2: TaskExercise[] = [
       st('在 /etc/ssh/sshd_config 中查找不以 # 开头（非注释）也不是空行的有效配置行。', 'grep -v "^#" /etc/ssh/sshd_config | grep -v "^$"'),
     ],
     checks: [
-      ck('用 find -name 查找过 *if* 文件', (_s, log) => ranWith(log, 'find', (argv) => hasFlag(argv, 'name'.slice(0, 1)) || argv.join(' ').includes('-name')) && rawIncludes(log, '*if*')),
-      ck('用 find /etc -name "*.conf" 查找', (_s, log) => ranWith(log, 'find', (argv) => argv.join(' ').includes('/etc') && argv.join(' ').includes('*.conf'))),
-      ck('用 find . -type d 查找目录', (_s, log) => ranWith(log, 'find', (argv) => argv.join(' ').includes('-type d'))),
-      ck('用 find . -type f -mtime 查找 5 天前的普通文件', (_s, log) => ranWith(log, 'find', (argv) => argv.join(' ').includes('-type f') && argv.join(' ').includes('-mtime'))),
-      ck('用 grep 在 /etc/passwd 中查找 root', (_s, log) => ranWith(log, 'grep', (argv) => argv.join(' ').includes('/etc/passwd') && argv.join(' ').includes('root'))),
+      ck('用 find -name 查找过 *if* 文件', (_s, log) =>
+        ranWith(log, 'find', (argv) => (argv.includes('-name') || argv.includes('-iname')) && argv.join(' ').includes('*if*'))),
+      ck('用 find /etc -name "*.conf" 查找', (_s, log) =>
+        ranEntry(log, 'find', (e) => findStartAbs(e) === '/etc' && e.argv.join(' ').includes('*.conf'))),
+      ck('用 find . -type d 查找目录', (_s, log) => ranWith(log, 'find', (argv) => {
+        const i = argv.indexOf('-type');
+        return i >= 0 && argv[i + 1] === 'd';
+      })),
+      ck('用 find . -type f -mtime 查找 5 天前的普通文件', (_s, log) => ranWith(log, 'find', (argv) => {
+        const i = argv.indexOf('-type');
+        return i >= 0 && argv[i + 1] === 'f' && argv.includes('-mtime');
+      })),
+      ck('用 grep 在 /etc/passwd 中查找 root', (_s, log) => ranEntry(log, 'grep', (e) => entryPaths(e).includes('/etc/passwd') && e.argv.join(' ').includes('root'))),
       ck('用 grep -v 过滤注释行与空行', (_s, log) =>
         ranWith(log, 'grep', (argv) => hasFlag(argv, 'v') && argv.join(' ').includes('^#')) &&
         ranWith(log, 'grep', (argv) => hasFlag(argv, 'v') && argv.join(' ').includes('^$'))),
@@ -258,14 +284,17 @@ export const ppt2: TaskExercise[] = [
       st('读取 /etc/ssh/sshd_config，过滤掉所有以 # 开头的注释行以及空白行，把剩下的有效配置保存到当前目录下的 sshd_bak.conf。', 'cd ~\ngrep -v "^#" /etc/ssh/sshd_config | grep -v "^$" > sshd_bak.conf'),
     ],
     checks: [
-      ck('用 find /etc -name "*.conf" 查找', (_s, log) => ranWith(log, 'find', (argv) => argv.join(' ').includes('/etc') && argv.join(' ').includes('*.conf'))),
+      ck('用 find /etc -name "*.conf" 查找', (_s, log) =>
+        ranEntry(log, 'find', (e) => findStartAbs(e) === '/etc' && e.argv.join(' ').includes('*.conf'))),
       ck('用 find -exec 删除了 /tmp 中 5 天前的旧文件', (s, log) =>
         notExists(s, '/tmp/old_install.log') && notExists(s, '/tmp/core.dump') && isFile(s, '/tmp/notes.tmp') &&
-        ranWith(log, 'find', (argv) => argv.join(' ').includes('-exec') && argv.join(' ').includes('/tmp'))),
-      ck('用 grep 显示 root 行前后各 2 行（-2 或 -C 2）', (_s, log) => ranWith(log, 'grep', (argv) => (argv.includes('-2') || argv.join(' ').includes('-C 2') || argv.join(' ').includes('-C2')) && argv.join(' ').includes('/etc/passwd'))),
-      ck('用 grep "^admin$" 精确匹配', (_s, log) => ranWith(log, 'grep', (argv) => argv.join(' ').includes('^admin$') && argv.join(' ').includes('/etc/passwd'))),
+        ranEntry(log, 'find', (e) => findStartAbs(e) === '/tmp' && e.argv.includes('-exec'))),
+      ck('用 grep 显示 root 行前后各 2 行（-2 或 -C 2）', (_s, log) =>
+        ranEntry(log, 'grep', (e) => grepContext(e.argv, 2) && entryPaths(e).includes('/etc/passwd'))),
+      ck('用 grep "^admin$" 精确匹配', (_s, log) =>
+        ranEntry(log, 'grep', (e) => e.argv.join(' ').includes('^admin$') && entryPaths(e).includes('/etc/passwd'))),
       ck('当前目录生成了 sshd_bak.conf，且只含有效配置行', (s, log) => {
-        const c = contentOf(s, '/root/sshd_bak.conf');
+        const c = contentOf(s, '/root/sshd_bak.conf') ?? contentOf(s, '/tmp/sshd_bak.conf') ?? contentOf(s, '/root/Backup/sshd_bak.conf');
         return c !== null && c.includes('Port 22') && !c.split('\n').some((l) => l.startsWith('#') || l.trim() === '') && rawIncludes(log, 'sshd_bak.conf');
       }),
     ],
@@ -288,13 +317,19 @@ export const ppt2: TaskExercise[] = [
     ],
     checks: [
       ck('创建了 ProjectX 及三个空文件', (_s, log) =>
-        ranWith(log, 'mkdir', (argv) => argv.join(' ').includes('ProjectX')) &&
-        ['report.txt', 'summary.txt', 'log.txt'].every((f) => ranWith(log, 'touch', (argv) => argv.join(' ').includes(f)))),
+        ranTouching(log, 'mkdir', '/tmp/ProjectX') &&
+        ['report.txt', 'summary.txt', 'log.txt'].every((f) => ranTouching(log, 'touch', `/tmp/ProjectX/Docs/${f}`))),
       ck('复制了 /etc/passwd 为 Data/userlist.txt 并查看', (_s, log) =>
-        ranWith(log, 'cp', (argv) => argv.join(' ').includes('/etc/passwd') && argv.join(' ').includes('userlist.txt')) &&
-        (ranWith(log, 'cat', (argv) => argv.join(' ').includes('userlist.txt')) || ranWith(log, 'less', (argv) => argv.join(' ').includes('userlist.txt')))),
-      ck('用 mv 将 log.txt 移到 Data', (_s, log) => ranWith(log, 'mv', (argv) => argv.join(' ').includes('log.txt') && argv.join(' ').includes('Data'))),
-      ck('用 ls -R 递归查看并清理删除 ProjectX', (s, log) => notExists(s, '/tmp/ProjectX') && ranWith(log, 'ls', (argv) => hasFlag(argv, 'R') && argv.join(' ').includes('ProjectX'))),
+        ranCopyTo(log, '/etc/passwd', '/tmp/ProjectX/Data') &&
+        (ranTouching(log, 'cat', '/tmp/ProjectX/Data/userlist.txt') || ranTouching(log, 'less', '/tmp/ProjectX/Data/userlist.txt'))),
+      ck('用 mv 将 log.txt 移到 Data', (_s, log) =>
+        ranEntry(log, 'mv', (e) => {
+          const p = entryPaths(e);
+          const dest = p[p.length - 1] ?? '';
+          return p.slice(0, -1).includes('/tmp/ProjectX/Docs/log.txt') && (dest === '/tmp/ProjectX/Data' || dest === '/tmp/ProjectX/Data/log.txt');
+        })),
+      ck('用 ls -R 递归查看并清理删除 ProjectX', (s, log) =>
+        notExists(s, '/tmp/ProjectX') && ranTouching(log, 'ls', '/tmp/ProjectX', (argv) => hasFlag(argv, 'R'))),
     ],
   }),
   task({
@@ -310,11 +345,15 @@ export const ppt2: TaskExercise[] = [
       st('用 ls 确认 my_config 及两个文件已恢复。', 'ls -l my_config'),
     ],
     checks: [
-      ck('已用 tar -czvf 生成 config_bak.tar.gz', (s, log) => exists(s, '/root/config_bak.tar.gz') && ranWith(log, 'tar', (argv) => /c/.test(argv[1] ?? '') && /z/.test(argv.join(' ')) )),
+      ck('已用 tar -czvf 生成 config_bak.tar.gz', (s, log) => exists(s, '/root/config_bak.tar.gz') && ranWith(log, 'tar', (argv) => {
+        const o = tarOptionLetters(argv);
+        return o.includes('c') && o.includes('z');
+      })),
       ck('归档内包含 my_config 的两个文件', (s) => archiveHas(s, '/root/config_bak.tar.gz', 'my_config/sys.conf') && archiveHas(s, '/root/config_bak.tar.gz', 'my_config/net.conf')),
       ck('用 rm -rf 删除过原目录并重新解压恢复', (s, log) =>
         exists(s, '/root/my_config/sys.conf') && exists(s, '/root/my_config/net.conf') &&
-        rawIncludes(log, 'rm -rf my_config') && ranWith(log, 'tar', (argv) => /x/.test(argv[1] ?? ''))),
+        ranEntry(log, 'rm', (e) => hasRecursiveForce(e.argv) && entryPaths(e).some((p) => p === '/root/my_config')) &&
+        ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('x'))),
     ],
   }),
   task({
@@ -334,7 +373,7 @@ export const ppt2: TaskExercise[] = [
       st('在 /tmp 目录下解压归档文件，验证文件内容是否完整。', 'cd /tmp\ntar -xzvf Backup.tar.gz\nls /tmp/Backup'),
     ],
     checks: [
-      ck('Backup 目录中已有 etc 备份', (s, log) => isDir(s, '/root/Backup/etc') && ranWith(log, 'cp', (argv) => argv.join(' ').includes('/etc') && argv.join(' ').includes('Backup'))),
+      ck('Backup 目录中已有 etc 备份', (s, log) => isDir(s, '/root/Backup/etc') && ranCopyTo(log, '/etc', '/root/Backup')),
       ck('生成了 1MB 的 random_data', (s) => sizeOf(s, '/root/Backup/random_data') === 1024 * 1024),
       ck('conf_files.txt 已生成并包含 .conf 查找结果', (s, log) => {
         const a = contentOf(s, '/root/conf_files.txt');
@@ -365,9 +404,13 @@ export const ppt2: TaskExercise[] = [
     checks: [
       ck('用 date 和 free -h 查看了时间与内存', (_s, log) => ran(log, 'date') && ranWith(log, 'free', (argv) => hasFlag(argv, 'h'))),
       ck('已创建并测试别名 chkmem（= free -h）', (s, log) => s.aliases.chkmem === 'free -h' && rawIncludes(log, 'chkmem')),
-      ck('用 ps -ef | grep sshd 查看进程', (_s, log) => ranWith(log, 'ps', (argv) => argv.join(' ').includes('-ef')) && rawIncludes(log, 'sshd')),
-      ck('已生成 ~/ssh_bak.tar.gz 且包含 sshd_config', (s, log) => exists(s, '/root/ssh_bak.tar.gz') && archiveHas(s, '/root/ssh_bak.tar.gz', 'sshd_config') && ranWith(log, 'tar', (argv) => /c/.test(argv[1] ?? ''))),
-      ck('用 tar -tzvf 不解压查看了包内容', (_s, log) => ranWith(log, 'tar', (argv) => /t/.test(argv[1] ?? '') && /v/.test(argv[1] ?? '') && argv.join(' ').includes('ssh_bak.tar.gz'))),
+      ck('用 ps -ef | grep sshd 查看进程', (_s, log) => ranWith(log, 'ps', (argv) => hasFlag(argv, 'e') && hasFlag(argv, 'f')) && rawIncludes(log, 'sshd')),
+      ck('已生成 ~/ssh_bak.tar.gz 且包含 sshd_config', (s, log) => exists(s, '/root/ssh_bak.tar.gz') && archiveHas(s, '/root/ssh_bak.tar.gz', 'sshd_config') &&
+        ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('c') && argv.join(' ').includes('ssh_bak.tar.gz'))),
+      ck('用 tar -tzvf 不解压查看了包内容', (_s, log) => ranWith(log, 'tar', (argv) => {
+        const o = tarOptionLetters(argv);
+        return o.includes('t') && o.includes('v') && argv.join(' ').includes('ssh_bak.tar.gz');
+      })),
     ],
   }),
   task({
@@ -404,10 +447,10 @@ export const ppt2: TaskExercise[] = [
     ],
     checks: [
       ck('生成了 mem_info.txt（free -h 覆盖重定向）', (_s, log) => rawIncludes(log, 'mem_info.txt') && ranWith(log, 'free', (argv) => hasFlag(argv, 'h'))),
-      ck('core_user.txt 已通过 grep root 追加写入', (_s, log) => rawIncludes(log, 'core_user.txt') && ranWith(log, 'grep', (argv) => argv.join(' ').includes('root') && argv.join(' ').includes('/etc/passwd'))),
+      ck('core_user.txt 已通过 grep root 追加写入', (_s, log) => rawIncludes(log, 'core_user.txt') && ranEntry(log, 'grep', (e) => e.argv.join(' ').includes('root') && entryPaths(e).includes('/etc/passwd'))),
       ck('用 dd 生成了 50MB 的 disk_test.log', (_s, log) => ranWith(log, 'dd', (argv) => argv.join(' ').includes('disk_test.log') && argv.join(' ').includes('1M') && argv.join(' ').includes('50')) && rawIncludes(log, '/dev/zero')),
-      ck('压缩包已移动到 /tmp，内含 disk_test.log', (s, log) => exists(s, '/tmp/SysReport_bak.tar.gz') && archiveHas(s, '/tmp/SysReport_bak.tar.gz', 'disk_test.log') && ranWith(log, 'tar', (argv) => /t/.test(argv[1] ?? ''))),
-      ck('家目录下原 SysReport 已用 rm -rf 删除', (s, log) => notExists(s, '/root/SysReport') && rawIncludes(log, 'rm -rf')),
+      ck('压缩包已移动到 /tmp，内含 disk_test.log', (s, log) => exists(s, '/tmp/SysReport_bak.tar.gz') && archiveHas(s, '/tmp/SysReport_bak.tar.gz', 'disk_test.log') && ranWith(log, 'tar', (argv) => tarOptionLetters(argv).includes('t'))),
+      ck('家目录下原 SysReport 已用 rm -rf 删除', (s, log) => notExists(s, '/root/SysReport') && ranWith(log, 'rm', (argv) => hasRecursiveForce(argv) && argv.join(' ').includes('SysReport'))),
     ],
   }),
 ];

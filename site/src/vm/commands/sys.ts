@@ -3,8 +3,9 @@ import type { VmState } from '../types';
 import { basename, getNode, resolvePath } from '../vfs';
 import { NOW_MS, daysSinceEpoch, humanBytes, humanMB } from '../util';
 import { getFileContent } from '../content';
-import { applyFstab, syncQuotaEnabled, swapTotalMB } from './disk';
+import { swapTotalMB } from './disk';
 import { normalizeBlockPath } from '../block';
+import { rebootSystem } from '../reboot';
 
 const err = (msg: string, ok = false) => ({ out: msg, ok });
 
@@ -223,7 +224,7 @@ export const manCmd: CmdFunc = ({ args }) => {
   const name = args.find((a) => !a.startsWith('-'));
   if (!name) return err('man: 缺少命令名');
   if (MAN_PAGES[name]) return { out: MAN_PAGES[name] };
-  return { out: `${name}(1) - 模拟器未收录该命令的详细手册\n用法：${name} [选项] [参数]` };
+  return err(`没有 ${name} 的手册页条目`);
 };
 
 export const whereisCmd: CmdFunc = ({ args }) => {
@@ -276,12 +277,10 @@ export const rpmCmd: CmdFunc = ({ s, args }) => {
 /* ---------------- shutdown / reboot / poweroff / halt ---------------- */
 
 function doReboot(s: VmState): string {
-  const msgs = applyFstab(s);
-  syncQuotaEnabled(s);
-  return ['正在重启系统...', '重启完成（已按 /etc/fstab 重新挂载）', ...msgs].join('\n');
+  return rebootSystem(s);
 }
 
-export const rebootCmd: CmdFunc = ({ s }) => ({ out: doReboot(s) });
+export const rebootCmd: CmdFunc = ({ s }) => ({ out: doReboot(s), refresh: true });
 
 export const shutdownCmd: CmdFunc = ({ s, args }) => {
   const isReboot = args.includes('-r') || args.includes('--reboot');
@@ -291,7 +290,7 @@ export const shutdownCmd: CmdFunc = ({ s, args }) => {
     if (timeArg !== 'now' && timeArg !== '+0') {
       return { out: `Shutdown scheduled for ${timeArg}, use 'shutdown -c' to cancel.` };
     }
-    return { out: doReboot(s) };
+    return { out: doReboot(s), refresh: true };
   }
   if (isHalt) {
     if (timeArg === 'now' || timeArg === '+0') {

@@ -165,10 +165,11 @@ export const lsblkCmd: CmdFunc = ({ s }) => {
 
 /* ---------------- fdisk ---------------- */
 
-export function fdiskListText(s: VmState): string {
+export function fdiskListText(s: VmState, only?: string): string {
   const lines: string[] = [];
   const order = ['nvme0n1', 'nvme0n2', 'nvme0n3', 'sda', 'sdb', 'sdc', 'sdd'];
   for (const name of order) {
+    if (only && name !== only) continue;
     const disk = s.disks[name];
     if (!disk) continue;
     const bytes = disk.sizeMB * 1024 * 1024;
@@ -194,7 +195,13 @@ export function fdiskListText(s: VmState): string {
 }
 
 export const fdiskCmd: CmdFunc = ({ s, args, openInteractive }) => {
-  if (args.includes('-l')) return { out: fdiskListText(s) };
+  if (args.includes('-l')) {
+    const listed = args.find((a) => !a.startsWith('-'));
+    if (!listed) return { out: fdiskListText(s) };
+    const listedName = listed.replace('/dev/', '');
+    if (!s.disks[listedName]) return err(`fdisk: 无法打开 ${listed}: 没有那个文件或目录`);
+    return { out: fdiskListText(s, listedName) };
+  }
   const dev = args.find((a) => !a.startsWith('-'));
   if (!dev) return err('fdisk: 缺少设备参数（用法：fdisk /dev/sdb 或 fdisk -l）');
   const name = dev.replace('/dev/', '');
@@ -220,6 +227,9 @@ function runMkfs(s: VmState, fstype: string, devArg: string | undefined) {
   if (!['xfs', 'ext4', 'ext3', 'vfat'].includes(fstype)) return err(`mkfs: 不支持的文件系统类型 '${fstype}'`);
   const ref = findBlock(s, devArg);
   if (!ref) return err(`mkfs.${fstype}: ${devArg}: 没有那个设备`);
+  if (s.mounts.some((m) => normalizeBlockPath(m.device) === ref.path)) {
+    return err(`mkfs.${fstype}: ${devArg}: 已挂载，无法格式化（请先卸载）`);
+  }
   if (ref.kind === 'partition' && ref.partition?.kind === 'extended') {
     return err(`mkfs.${fstype}: ${devArg}: 扩展分区不能创建文件系统`);
   }
@@ -461,7 +471,8 @@ export const swaponCmd: CmdFunc = ({ s, args }) => {
   const t = swapTarget(s, arg);
   const key = arg.startsWith('/dev/') ? normalizeBlockPath(arg) : resolvePath(s, arg);
   if (!t || !s.swapMarked.includes(key)) return err(`swapon: ${arg}: 读取交换区头失败：无效的参数`);
-  if (!s.swaps.includes(key)) s.swaps.push(key);
+  if (s.swaps.includes(key)) return err(`swapon: ${arg}: 设备或资源忙（交换空间已激活）`);
+  s.swaps.push(key);
   return { ok: true };
 };
 

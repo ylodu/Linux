@@ -95,20 +95,26 @@ export const useraddCmd: CmdFunc = ({ s, args }) => {
   let name = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '-u') opts.u = parseInt(args[++i], 10);
-    else if (a === '-g') opts.g = args[++i];
+    if (a === '-u') {
+      const v = args[++i] ?? '';
+      if (!/^\d+$/.test(v)) return err(`useradd: 无效的 UID '${v}'`);
+      opts.u = parseInt(v, 10);
+    } else if (a === '-g') opts.g = args[++i];
     else if (a === '-G') opts.G = args[++i];
     else if (a === '-d') opts.d = args[++i];
     else if (a === '-s') opts.s = args[++i];
     else if (a === '-c') opts.c = args[++i];
     else if (a === '-p') opts.p = args[++i];
-    else if (a === '-f') opts.f = parseInt(args[++i], 10);
-    else if (a === '-e') opts.e = args[++i];
+    else if (a === '-f') {
+      const v = args[++i] ?? '';
+      if (!/^-?\d+$/.test(v)) return err(`useradd: 无效的 -f 值 '${v}'`);
+      opts.f = parseInt(v, 10);
+    } else if (a === '-e') opts.e = args[++i];
     else if (a === '-m') opts.m = true;
     else if (a === '-M') opts.M = true;
     else if (a === '-n') opts.n = true;
     else if (a === '-r') opts.r = true;
-    else if (a.startsWith('-')) continue;
+    else if (a.startsWith('-')) return err(`useradd: 无效选项 -- '${a}'`);
     else name = a;
   }
   if (!name) return err('useradd: 缺少用户名');
@@ -116,6 +122,12 @@ export const useraddCmd: CmdFunc = ({ s, args }) => {
   if (s.users[name]) return err(`useradd: 用户 '${name}' 已存在`);
   const uid = opts.u !== undefined && Number.isFinite(opts.u) ? opts.u : nextUid(s);
   if (Object.values(s.users).some((u) => u.uid === uid)) return err(`useradd: UID ${uid} 已被占用`);
+  // 先校验 -G 里的附属组都存在，再创建组/用户，避免出错后留下“半成品”
+  if (opts.G) {
+    for (const gname of opts.G.split(',').filter(Boolean)) {
+      if (!s.groups[gname]) return err(`useradd: 组 '${gname}' 不存在`);
+    }
+  }
   let gid: number;
   if (opts.g) {
     const g = parseGroupRef(s, opts.g);
@@ -142,7 +154,6 @@ export const useraddCmd: CmdFunc = ({ s, args }) => {
   if (opts.G) {
     for (const gname of opts.G.split(',').filter(Boolean)) {
       const g = s.groups[gname];
-      if (!g) return err(`useradd: 组 '${gname}' 不存在`);
       if (!g.members.includes(name)) g.members.push(name);
     }
   }
@@ -182,8 +193,11 @@ export const usermodCmd: CmdFunc = ({ s, args }) => {
   let name = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '-u') opts.u = parseInt(args[++i], 10);
-    else if (a === '-g') opts.g = args[++i];
+    if (a === '-u') {
+      const v = args[++i] ?? '';
+      if (!/^\d+$/.test(v)) return err(`usermod: 无效的 UID '${v}'`);
+      opts.u = parseInt(v, 10);
+    } else if (a === '-g') opts.g = args[++i];
     else if (a === '-G') opts.G = args[++i];
     else if (a === '-aG') {
       opts.append = true;
@@ -197,13 +211,21 @@ export const usermodCmd: CmdFunc = ({ s, args }) => {
     else if (a === '-U') opts.U = true;
     else if (a === '-l') opts.l = args[++i];
     else if (a === '-e') opts.e = args[++i];
-    else if (a === '-f') opts.f = parseInt(args[++i], 10);
-    else if (a.startsWith('-')) continue;
+    else if (a === '-f') {
+      const v = args[++i] ?? '';
+      if (!/^-?\d+$/.test(v)) return err(`usermod: 无效的 -f 值 '${v}'`);
+      opts.f = parseInt(v, 10);
+    } else if (a.startsWith('-')) return err(`usermod: 无效选项 -- '${a}'`);
     else name = a;
   }
   if (!name) return err('usermod: 缺少用户名');
   const rec = s.users[name];
   if (!rec) return err(`usermod: 用户 '${name}' 不存在`);
+  if (opts.u !== undefined && opts.u !== rec.uid) {
+    if (Object.values(s.users).some((u) => u !== rec && u.uid === opts.u)) {
+      return err(`usermod: UID '${opts.u}' 已被占用`);
+    }
+  }
   if (opts.u !== undefined && Number.isFinite(opts.u)) rec.uid = opts.u;
   if (opts.g) {
     const g = parseGroupRef(s, opts.g);
@@ -377,8 +399,12 @@ export const groupaddCmd: CmdFunc = ({ s, args }) => {
   let name = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '-g') gid = parseInt(args[++i], 10);
-    else if (a.startsWith('-')) continue;
+    if (a === '-g') {
+      const v = args[++i] ?? '';
+      if (!/^\d+$/.test(v)) return err(`groupadd: 无效的 GID '${v}'`);
+      gid = parseInt(v, 10);
+    } else if (a === '-r' || a === '-f') continue;
+    else if (a.startsWith('-')) return err(`groupadd: 无效选项 -- '${a}'`);
     else name = a;
   }
   if (!name) return err('groupadd: 缺少组名');
@@ -404,6 +430,9 @@ export const groupmodCmd: CmdFunc = ({ s, args }) => {
   }
   const g = s.groups[name];
   if (!g) return err(`groupmod: 组 '${name}' 不存在`);
+  if (gid !== undefined && !Number.isNaN(gid) && gid !== g.gid && Object.values(s.groups).some((x) => x !== g && x.gid === gid)) {
+    return err(`groupmod: GID '${gid}' 已存在`);
+  }
   if (gid !== undefined && !Number.isNaN(gid)) g.gid = gid;
   if (newName && newName !== name) {
     if (s.groups[newName]) return err(`groupmod: 组 '${newName}' 已存在`);

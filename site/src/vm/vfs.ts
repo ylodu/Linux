@@ -170,22 +170,31 @@ export function isRoot(s: VmState): boolean {
   return s.currentUser === 'root';
 }
 
-/** 判断 node 上某用户是否拥有 r/w/x（ACL 简化：匹配 acl.users 直接给出） */
+function permStrBits(p: string): number {
+  return (p.includes('r') ? 4 : 0) | (p.includes('w') ? 2 : 0) | (p.includes('x') ? 1 : 0);
+}
+
+/** 判断 node 上某用户是否拥有 r/w/x（ACL 简化：支持 acl.users 与 acl.groups） */
 export function hasPerm(s: VmState, node: FsNode, perm: 'r' | 'w' | 'x', username?: string): boolean {
   const user = username ?? s.currentUser;
   if (user === 'root') return true;
   const bit = perm === 'r' ? 4 : perm === 'w' ? 2 : 1;
   const u = s.users[user];
+  const groups = u ? groupNamesOf(s, user) : [];
   let perms = 0;
   if (node.owner === user) {
     perms = (node.mode >> 6) & 7;
-  } else if (u && groupNamesOf(s, user).includes(node.group)) {
-    perms = (node.mode >> 3) & 7;
-  } else if (node.acl.users[user]) {
-    const a = node.acl.users[user];
-    perms = (a.includes('r') ? 4 : 0) | (a.includes('w') ? 2 : 0) | (a.includes('x') ? 1 : 0);
+  } else if (node.acl.users[user] !== undefined) {
+    perms = permStrBits(node.acl.users[user]);
   } else {
-    perms = node.mode & 7;
+    let groupBits = groups.includes(node.group) ? (node.mode >> 3) & 7 : -1;
+    for (const [g, p] of Object.entries(node.acl.groups)) {
+      if (groups.includes(g)) {
+        const b = permStrBits(p);
+        groupBits = groupBits < 0 ? b : groupBits | b;
+      }
+    }
+    perms = groupBits >= 0 ? groupBits : node.mode & 7;
   }
   return (perms & bit) !== 0;
 }
@@ -195,6 +204,30 @@ export function canModifyNode(node: FsNode, appendOnly = false): { ok: boolean; 
   if (node.attrs.i) return { ok: false, reason: '不允许的操作' };
   if (node.attrs.a && !appendOnly) return { ok: false, reason: '不允许的操作' };
   return { ok: true };
+}
+
+/**
+ * 非 root 用户能否沿路径访问：经过的每一级父目录都要有 x（进入）权限；
+ * 传入 needOnTarget 时还要求目标本身具备该权限（读文件要 r、进入目录要 x）。
+ */
+export function canTraverse(s: VmState, abs: string, needOnTarget?: 'r' | 'w' | 'x'): boolean {
+  if (isRoot(s)) return true;
+  let node: FsNode = s.fs;
+  if (!hasPerm(s, node, 'x')) return false;
+  const segs = abs.split('/').filter(Boolean);
+  for (let i = 0; i < segs.length; i++) {
+    if (node.type !== 'dir') return false;
+    const child: FsNode | undefined = node.children[segs[i]];
+    if (!child) return false;
+    node = child;
+    const isLast = i === segs.length - 1;
+    if (isLast) {
+      if (needOnTarget && !hasPerm(s, node, needOnTarget)) return false;
+    } else if (!hasPerm(s, node, 'x')) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function modeToRwx(mode: number): string {

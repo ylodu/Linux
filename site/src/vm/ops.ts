@@ -99,6 +99,10 @@ export function removeNodeAt(s: VmState, abs: string, recursive: boolean): Remov
   }
   if (!isRoot(s)) {
     if (!hasPerm(s, parent, 'w') || !hasPerm(s, parent, 'x')) return { ok: false, error: '权限不够', code: 'perm' };
+    // 粘滞位目录（如 /tmp）：只有文件所有者、目录所有者或 root 能删除
+    if ((parent.mode & 0o1000) && node.owner !== s.currentUser && parent.owner !== s.currentUser) {
+      return { ok: false, error: '不允许的操作', code: 'opnotperm' };
+    }
   }
   delete parent.children[basename(abs)];
   return { ok: true };

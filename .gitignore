@@ -1,0 +1,6 @@
+# Cloudflare 部署凭据与本地缓存（不要提交）
+site/.env.deploy
+site/.wrangler/
+
+# 依赖目录（体积大，npm install 可恢复）
+site/node_modules/

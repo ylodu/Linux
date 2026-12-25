@@ -164,6 +164,142 @@ describe('参考答案可达成判定', () => {
     }
     expect(failedChecks(s, 'O-C02')).toEqual([]);
   });
+
+  it('P2-17 接受等价的命令写法（tar -cvzf、tar -tvzf、rm -Rf）', () => {
+    const s = runAll([
+      'mkdir -p ~/SysReport/State ~/SysReport/Logs',
+      'free -h > ~/SysReport/State/mem_info.txt',
+      'grep root /etc/passwd >> ~/SysReport/State/core_user.txt',
+      'dd if=/dev/zero of=~/SysReport/Logs/disk_test.log bs=1M count=50',
+      'tar -cvzf SysReport_bak.tar.gz SysReport',
+      'mv SysReport_bak.tar.gz /tmp',
+      'cd /tmp',
+      'tar -tvzf SysReport_bak.tar.gz',
+      'rm -Rf ~/SysReport',
+    ]);
+    expect(failedChecks(s, 'P2-17')).toEqual([]);
+  });
+
+  it('P2-13 接受等价的命令写法（tar -cvzf、rm -fr、tar -xvzf）', () => {
+    const s = runAll([
+      'mkdir ~/my_config',
+      'touch ~/my_config/sys.conf ~/my_config/net.conf',
+      'tar -cvzf config_bak.tar.gz my_config',
+      'rm -fr my_config',
+      'tar -xvzf config_bak.tar.gz',
+    ]);
+    expect(failedChecks(s, 'P2-13')).toEqual([]);
+  });
+
+  it('P2-01 接受 cd /etc/ssh 绝对路径写法', () => {
+    const s = runAll(['cd /etc', 'pwd', 'cd /etc/ssh', 'cd ..', 'ls -a', 'cd /boot/grub2']);
+    expect(failedChecks(s, 'P2-01')).toEqual([]);
+  });
+
+  it('P2-05 接受 cd ../etc 等相对路径写法', () => {
+    const s = runAll([
+      'head -n 5 /etc/passwd',
+      'tail -n 5 /etc/passwd',
+      'pwd',
+      'cd ~',
+      'cd ../etc',
+      'cd',
+      'ls -laR',
+      'cd /usr/local/bin',
+      'cd ../share',
+      'more /etc/fstab',
+      'cat -n /etc/profile',
+      'tail -n 12 /etc/passwd',
+      'tail -n +16 /etc/passwd',
+    ]);
+    expect(failedChecks(s, 'P2-05')).toEqual([]);
+  });
+
+  it('P2-02 接受 cd /root、cd ../var/log 等写法', () => {
+    const s = runAll(['cd /root', 'pwd', 'cd ../var/log', 'cd ..', 'ls -l']);
+    expect(failedChecks(s, 'P2-02')).toEqual([]);
+  });
+
+  it('P2-04 接受绝对路径切换 /usr/bin', () => {
+    const s = runAll(['cd /usr/share', 'cd /usr/bin', 'pwd', 'cd /home', 'cd ..']);
+    expect(failedChecks(s, 'P2-04')).toEqual([]);
+  });
+
+  it('P2-06 接受 cd 后在当前目录用相对路径操作，且 rmdir 非空失败也算尝试过', () => {
+    const s = runAll([
+      'mkdir -p ~/MyProjects/ProjectA ~/MyProjects/ProjectB',
+      'cd ~/MyProjects',
+      'echo "Welcome to MyProjects" > README.txt',
+      'cp README.txt ProjectA/',
+      'cp README.txt ProjectB/',
+      'cat ProjectA/README.txt',
+      'cat ProjectB/README.txt',
+      'rmdir ~/MyProjects',
+      'rm README.txt ProjectA/README.txt ProjectB/README.txt',
+      'rmdir ProjectA ProjectB',
+      'cd ~',
+      'rmdir ~/MyProjects',
+    ]);
+    expect(failedChecks(s, 'P2-06')).toEqual([]);
+  });
+
+  it('P2-10 接受 cd /etc 后的相对路径 find / grep', () => {
+    const s = runAll([
+      'cd ~',
+      'find . -name "*if*"',
+      'cd /etc',
+      'find . -name "*.conf"',
+      'find . -type d',
+      'find . -type f -mtime +5',
+      'grep root passwd',
+      'grep -v "^#" sshd_config | grep -v "^$"',
+    ]);
+    // 注意 /etc 下没有 sshd_config，最后一个管道只是验证路径写法；这里只检查前 5 个得分点相关的命令
+    expect(failedChecks(s, 'P2-10').some((l) => l.includes('find') || l.includes('grep 在'))).toBe(false);
+  });
+
+  it('P4-08 接受等价的 chmod 符号写法（g-x,o-x）', () => {
+    const s = runAll([
+      'touch ~/document.txt',
+      'chmod 640 ~/document.txt',
+      'touch ~/script.sh',
+      'chmod 755 ~/script.sh',
+      'chmod g-x,o-x ~/script.sh',
+      'touch ~/data.txt',
+      'chmod u=rwx,g=rx,o= ~/data.txt',
+    ]);
+    expect(failedChecks(s, 'P4-08')).toEqual([]);
+  });
+
+  it('P5-05 接受 mdadm 短选项与 mkfs -t xfs 写法', () => {
+    const lines: string[] = [];
+    for (const disk of ['sda', 'sdb', 'sdc']) {
+      lines.push(`fdisk /dev/${disk}`, 'n', 'p', '', '', '+500M', 'w');
+    }
+    lines.push(
+      'mdadm -C /dev/md0 -l 5 -n 3 /dev/sda1 /dev/sdb1 /dev/sdc1',
+      'mkfs -t xfs /dev/md0',
+      'mdadm -D /dev/md0',
+      'mkdir -p /mnt/raid5',
+      'mount /dev/md0 /mnt/raid5',
+      'touch /mnt/raid5/test.txt',
+      'mdadm /dev/md0 -f /dev/sda1',
+      'mdadm /dev/md0 -r /dev/sda1',
+      'fdisk /dev/sdd',
+      'n',
+      'p',
+      '',
+      '',
+      '+500M',
+      'w',
+      'mdadm --manage /dev/md0 -a /dev/sdd1',
+      'mdadm --detail /dev/md0',
+      'umount /mnt/raid5',
+      'mdadm --stop /dev/md0',
+    );
+    const s = runAll(lines);
+    expect(failedChecks(s, 'P5-05')).toEqual([]);
+  });
 });
 
 void allPass;

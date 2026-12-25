@@ -169,6 +169,10 @@ export interface CommandLogEntry {
   raw: string;
   argv: string[];
   ok: boolean;
+  /** 执行该命令时所在的目录（用于把相对路径还原成绝对路径再判定） */
+  cwd?: string;
+  /** 执行该命令时的用户 */
+  user?: string;
 }
 
 export interface VmState {

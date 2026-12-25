@@ -10,6 +10,8 @@ import {
   isDir,
   isFile,
   lvOf,
+  mdadmAction,
+  mdadmNum,
   mounted,
   partitionOf,
   partitionsOf,
@@ -18,6 +20,8 @@ import {
   raidMemberState,
   raidOf,
   ran,
+  ranEntry,
+  ranMkfs,
   ranWith,
   rawIncludes,
   sizeOf,
@@ -70,7 +74,7 @@ export const ppt5: TaskExercise[] = [
       st('用 fdisk 删除 /dev/nvme0n2 上的分区（d → 1 → w）。', 'fdisk /dev/nvme0n2\nd → 1 → w'),
     ],
     checks: [
-      ck('曾格式化 /dev/nvme0n2p1（xfs 或 ext4）', (_s, log) => ranWith(log, 'mkfs.xfs', (argv) => argv.includes('/dev/nvme0n2p1')) || ranWith(log, 'mkfs.ext4', (argv) => argv.includes('/dev/nvme0n2p1')) || ranWith(log, 'mkfs', (argv) => argv.join(' ').includes('/dev/nvme0n2p1'))),
+      ck('曾格式化 /dev/nvme0n2p1（xfs 或 ext4）', (_s, log) => ranMkfs(log, '/dev/nvme0n2p1', 'xfs') || ranMkfs(log, '/dev/nvme0n2p1', 'ext4')),
       ck('挂载过 /dev/nvme0n2p1 到 /mnt/newpart 并复制了文件', (_s, log) => ranWith(log, 'mount', (argv) => argv.join(' ').includes('/dev/nvme0n2p1') && argv.join(' ').includes('/mnt/newpart')) && ranWith(log, 'cp', (argv) => argv.join(' ').includes('/mnt/newpart'))),
       ck('先卸载再执行 fsck -a', (_s, log) => ranWith(log, 'umount', (argv) => argv.join(' ').includes('nvme0n2p1')) && ranWith(log, 'fsck', (argv) => argv.join(' ').includes('/dev/nvme0n2p1'))),
       ck('/dev/nvme0n2 的分区已删除', (s) => partitionsOf(s, 'nvme0n2').length === 0),
@@ -98,7 +102,7 @@ export const ppt5: TaskExercise[] = [
         const p = partitionOf(s, 'sdd', 2);
         return !!p && p.typeId === '82' && p.sizeMB >= 2000 && p.sizeMB <= 2048;
       }),
-      ck('swap 已激活（free -h 能看到交换空间）', (s, log) => swapActive(s, '/dev/sdd2') && ranWith(log, 'free', (argv) => argv.includes('-h'))),
+      ck('swap 已激活（free -h 能看到交换空间）', (s, log) => swapActive(s, '/dev/sdd2') && ranWith(log, 'free', (argv) => hasFlag(argv, 'h'))),
       ck('/dev/sdd1 已挂载到 /mnt/data_store', (s, log) => mounted(s, '/dev/sdd1', '/mnt/data_store') && ran(log, 'df') && ran(log, 'du')),
       ck('/etc/fstab 已写入自动挂载并重启验证', (s, log) => fstabHas(s, '/dev/sdd1', '/mnt/data_store', 'xfs') && log.some((e) => e.argv[0] === 'reboot' || (e.argv[0] === 'shutdown' && e.argv.includes('-r')))),
     ],
@@ -127,7 +131,7 @@ export const ppt5: TaskExercise[] = [
       ck('/etc/fstab 已为四个分区写入自动挂载', (s) =>
         ['sda1', 'sdb1', 'sdc1', 'sdd1'].every((p) => fstabHas(s, `/dev/${p}`, `/mnt/${p}`, 'ext4'))),
       ck('用 df -Th 与 du 检查过空间，且执行过 fsck', (_s, log) => ranWith(log, 'df', (argv) => hasFlag(argv, 'T')) && ran(log, 'du') && ran(log, 'fsck')),
-      ck('/swapfile 为 1GB 且已激活为交换空间', (s, log) => sizeOf(s, '/swapfile') === 1024 * 1024 * 1024 && swapActive(s, '/swapfile') && ranWith(log, 'dd', (argv) => argv.join(' ').includes('/swapfile') && argv.join(' ').includes('1024'))),
+      ck('/swapfile 为 1GB 且已激活为交换空间', (s, log) => sizeOf(s, '/swapfile') === 1024 * 1024 * 1024 && swapActive(s, '/swapfile') && rawIncludes(log, '/swapfile')),
     ],
   }),
   task({
@@ -151,15 +155,15 @@ export const ppt5: TaskExercise[] = [
         const p = partitionOf(s, disk, 1);
         return !!p && Math.abs(p.sizeMB - 500) <= 2 && (p.typeId === '83' || p.typeId === 'fd');
       })),
-      ck('mdadm --create 创建了 RAID5（3 活动盘）', (_s, log) => ranWith(log, 'mdadm', (argv) => argv.includes('--create') && argv.join(' ').includes('--level=5') && argv.join(' ').includes('--raid-devices=3'))),
-      ck('在 /dev/md0 上创建 xfs 并挂载到 /mnt/raid5', (_s, log) => ranWith(log, 'mkfs.xfs', (argv) => argv.includes('/dev/md0')) && ranWith(log, 'mount', (argv) => argv.join(' ').includes('/dev/md0') && argv.join(' ').includes('/mnt/raid5'))),
+      ck('mdadm --create 创建了 RAID5（3 活动盘）', (_s, log) => ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'create') && mdadmNum(argv, 'level') === 5 && mdadmNum(argv, 'raid') === 3)),
+      ck('在 /dev/md0 上创建 xfs 并挂载到 /mnt/raid5', (_s, log) => ranMkfs(log, '/dev/md0', 'xfs') && ranWith(log, 'mount', (argv) => argv.join(' ').includes('/dev/md0') && argv.join(' ').includes('/mnt/raid5'))),
       ck('完成了 fail → remove → add 故障恢复', (s, log) =>
-        ranWith(log, 'mdadm', (argv) => argv.includes('--fail')) &&
-        ranWith(log, 'mdadm', (argv) => argv.includes('--remove')) &&
-        ranWith(log, 'mdadm', (argv) => argv.includes('--add')) &&
+        ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'fail')) &&
+        ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'remove')) &&
+        ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'add')) &&
         raidMemberState(s, 'md0', '/dev/sda1') === 'removed' &&
         raidMemberState(s, 'md0', '/dev/sdd1') === 'active'),
-      ck('已卸载并停止 RAID（mdadm -S）', (s, log) => raidOf(s, 'md0')?.state === 'stopped' && log.some((e) => e.argv[0] === 'mdadm' && (e.argv.includes('-S') || e.argv.includes('--stop')))),
+      ck('已卸载并停止 RAID（mdadm -S）', (s, log) => raidOf(s, 'md0')?.state === 'stopped' && ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'stop'))),
     ],
   }),
   task({
@@ -191,7 +195,7 @@ export const ppt5: TaskExercise[] = [
         const spare = arr.members.filter((m) => m.state === 'spare').length;
         return arr.level === 5 && arr.raidDevices === 4 && active === 4 && spare === 1;
       }),
-      ck('/dev/md0 已格式化为 xfs 并挂载到 /mnt/raid', (s, log) => fsType(s, '/dev/md0') === 'xfs' && mounted(s, '/dev/md0', '/mnt/raid') && ranWith(log, 'mdadm', (argv) => argv.includes('--detail'))),
+      ck('/dev/md0 已格式化为 xfs 并挂载到 /mnt/raid', (s, log) => fsType(s, '/dev/md0') === 'xfs' && mounted(s, '/dev/md0', '/mnt/raid') && ranWith(log, 'mdadm', (argv) => mdadmAction(argv, 'detail'))),
     ],
   }),
   task({

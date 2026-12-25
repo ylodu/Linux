@@ -159,6 +159,9 @@ export const chattrCmd: CmdFunc = ({ s, args }) => {
   if (!spec || files.length === 0) return err('chattr: 缺少操作数');
   const sign = spec[0];
   const letters = spec.slice(1);
+  for (const ch of letters) {
+    if (!'iaS'.includes(ch)) return err(`chattr: 未知的属性 '${ch}'（支持 i、a、S）`);
+  }
   const out: string[] = [];
   let ok = true;
   for (const f of files) {

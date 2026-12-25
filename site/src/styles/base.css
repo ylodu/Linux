@@ -18,6 +18,43 @@ body {
   transition: background-color 140ms, color 140ms;
 }
 
+/* 全站滚动条跟随主题（深色模式下不再是刺眼的白色） */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--text);
+}
+
 button,
 input,
 select,
@@ -25,6 +62,10 @@ textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+input {
+  accent-color: var(--accent);
 }
 
 button {
@@ -1328,4 +1369,27 @@ pre {
 
 .trace-back-fab:hover {
   filter: brightness(0.95);
+}
+
+/* ---------------- 做题记录 ---------------- */
+.badge-muted {
+  background: var(--bg-soft);
+  color: var(--text-muted);
+}
+
+.record-time {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.record-detail {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.record-detail.bad {
+  color: var(--accent);
 }

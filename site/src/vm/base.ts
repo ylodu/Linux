@@ -12,6 +12,14 @@ function F(content: string, owner = 'root', group = 'root', mode = 0o644, mtimeD
   return makeFile(content, owner, group, mode, { mtimeDays });
 }
 
+/** 开机默认进程表（重启时恢复到这一份） */
+export const INITIAL_PROCESSES: VmState['processes'] = [
+  { pid: 1, ppid: 0, user: 'root', cpu: 0, cmd: '/usr/lib/systemd/systemd --switched-root --system', state: 'S' },
+  { pid: 1218, ppid: 1, user: 'root', cpu: 0, cmd: '/usr/sbin/sshd -D', state: 'S' },
+  { pid: 1300, ppid: 1, user: 'root', cpu: 0, cmd: '-bash', state: 'S' },
+  { pid: 1400, ppid: 1, user: 'root', cpu: 99, cmd: 'python train_student.py', state: 'R' },
+];
+
 const PROFILE = `# /etc/profile
 
 # System wide environment and startup programs, for login setup
@@ -198,9 +206,9 @@ export function createInitialState(): VmState {
 
   const etc = D('root', 'root', {
     passwd: F(''),
-    shadow: F(''),
+    shadow: F('', 'root', 'root', 0o000),
     group: F(''),
-    gshadow: F(''),
+    gshadow: F('', 'root', 'root', 0o000),
     'login.defs': F(LOGIN_DEFS),
     'redhat-release': F('Red Hat Enterprise Linux release 8.2 (Ootpa)\n'),
     fstab: F(FSTAB),
@@ -224,7 +232,7 @@ export function createInitialState(): VmState {
 
   const rootDir = D('root', 'root', {
     '.bashrc': F(BASHRC),
-  });
+  }, 0o550);
 
   const tmp = D('root', 'root', {
     'old_install.log': F('old installation log\n', 'root', 'root', 0o644, 10),
@@ -298,12 +306,7 @@ export function createInitialState(): VmState {
     sdd: emptyDisk('sdd'),
   };
 
-  const processes: VmState['processes'] = [
-    { pid: 1, ppid: 0, user: 'root', cpu: 0, cmd: '/usr/lib/systemd/systemd --switched-root --system', state: 'S' },
-    { pid: 1218, ppid: 1, user: 'root', cpu: 0, cmd: '/usr/sbin/sshd -D', state: 'S' },
-    { pid: 1300, ppid: 1, user: 'root', cpu: 0, cmd: '-bash', state: 'S' },
-    { pid: 1400, ppid: 1, user: 'root', cpu: 99, cmd: 'python train_student.py', state: 'R' },
-  ];
+  const processes: VmState['processes'] = INITIAL_PROCESSES.map((p) => ({ ...p }));
 
   const pkgs: VmState['packages'] = [
     { name: 'setup', version: '2.12.2-6.el8', summary: 'A set of system configuration and setup files', files: ['/etc/passwd', '/etc/group', '/etc/profile', '/etc/host.conf', '/etc/login.defs'] },

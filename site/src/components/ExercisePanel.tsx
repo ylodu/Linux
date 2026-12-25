@@ -3,6 +3,7 @@ import type { ChoiceExercise, Exercise, TaskExercise, VmState } from '../vm/type
 import { exercises, sortedExercises } from '../data/exercises';
 import { matchNotes } from '../data/noteSearch';
 import { clearTraceReturn, readTraceReturn, saveTraceReturn } from '../lib/traceReturn';
+import type { ExerciseRecord } from '../lib/records';
 
 const PROJECT_NAMES: Record<number, string> = {
   1: '项目1 认识与安装 Linux',
@@ -11,6 +12,12 @@ const PROJECT_NAMES: Record<number, string> = {
   4: '项目4 文件系统与权限',
   5: '项目5 硬盘管理',
 };
+
+function formatTime(t: number): string {
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export type ChoiceAnswer = { key: string; submitted: boolean };
 
@@ -27,6 +34,7 @@ type Props = {
   tick: number;
   answers: Record<string, ChoiceAnswer>;
   grades: Record<string, GradeRecord>;
+  records: ExerciseRecord[];
   onSelect: (id: string, key: string) => void;
   onRetryChoice: (id: string) => void;
   onGrade: (ex: TaskExercise, results: boolean[]) => void;
@@ -223,6 +231,7 @@ export default function ExercisePanel({
   tick,
   answers,
   grades,
+  records,
   onSelect,
   onRetryChoice,
   onGrade,
@@ -239,18 +248,18 @@ export default function ExercisePanel({
   const [projectFilter, setProjectFilter] = useState<'all' | '1' | '2' | '3' | '4' | '5'>('all');
   const [includeElective, setIncludeElective] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | Status>('all');
-  const [view, setView] = useState<'list' | 'wrong'>(restore ? 'wrong' : 'list');
+  const [view, setView] = useState<'list' | 'wrong' | 'records'>(restore ? 'wrong' : 'list');
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pendingScroll, setPendingScroll] = useState<number | null>(restore ? restore.scrollTop : null);
-  const [returnScroll, setReturnScroll] = useState<number | null>(null);
+  const [returnTo, setReturnTo] = useState<{ view: 'wrong' | 'records'; scrollTop: number } | null>(null);
 
   useEffect(() => {
     if (restoreRef.current) clearTraceReturn();
   }, []);
 
-  // 恢复到错题本后，把列表滚回原来的滚动位置
+  // 恢复视图后，把列表滚回原来的滚动位置
   useEffect(() => {
-    if (view !== 'wrong' || pendingScroll === null) return;
+    if (view === 'list' || pendingScroll === null) return;
     const top = pendingScroll;
     const t = window.setTimeout(() => {
       if (listRef.current) listRef.current.scrollTop = top;
@@ -324,7 +333,7 @@ export default function ExercisePanel({
   }, [view, focusId, list]);
 
   const traceTo = (id: string) => {
-    setReturnScroll(listRef.current?.scrollTop ?? 0);
+    setReturnTo({ view: view === 'records' ? 'records' : 'wrong', scrollTop: listRef.current?.scrollTop ?? 0 });
     setSourceFilter('all');
     setProjectFilter('all');
     setIncludeElective(true);
@@ -333,21 +342,29 @@ export default function ExercisePanel({
     setFocusId(id);
   };
 
-  // 返回错题本，并恢复离开时的滚动位置
-  const openWrong = () => {
-    setView('wrong');
+  // 切换到错题本 / 做题记录；如果是从这里溯源出去的，顺手恢复滚动位置
+  const openPanelView = (target: 'wrong' | 'records') => {
+    setView(target);
     setFocusId(null);
-    if (returnScroll !== null) {
-      setPendingScroll(returnScroll);
-      setReturnScroll(null);
+    if (returnTo && returnTo.view === target) {
+      setPendingScroll(returnTo.scrollTop);
     }
+    setReturnTo(null);
+  };
+
+  const openList = () => {
+    setView('list');
+    setFocusId(null);
+    setReturnTo(null);
   };
 
   // 溯源知识点：按错题文字匹配考点页条目，跳转并高亮；记住当前位置，便于返回
   const traceToNote = (w: WrongEntry) => {
     saveTraceReturn({ scrollTop: listRef.current?.scrollTop ?? 0 });
-    const text = [w.point, w.ex.title, w.ex.kind === 'choice' ? w.ex.prompt : ''].join(' ');
-    const [best] = matchNotes(text, 1);
+    const ex = w.ex;
+    const text = ex.kind === 'choice' ? `${ex.title} ${ex.prompt}` : w.point;
+    const context = ex.kind === 'choice' ? '' : ex.title;
+    const [best] = matchNotes(text, { project: ex.project, context });
     window.location.hash = best ? `#/?note=${encodeURIComponent(best.id)}` : '#/';
   };
 
@@ -388,6 +405,22 @@ export default function ExercisePanel({
     }
     return groups;
   }, [wrongEntries]);
+
+  // 做题记录按日期分板块（新的在上面）
+  const recordGroups = useMemo(() => {
+    const groups: { key: string; label: string; items: ExerciseRecord[] }[] = [];
+    for (const r of records) {
+      const d = new Date(r.time);
+      const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+      let g = groups.find((x) => x.key === key);
+      if (!g) {
+        g = { key, label: `${d.getMonth() + 1}月${d.getDate()}日`, items: [] };
+        groups.push(g);
+      }
+      g.items.push(r);
+    }
+    return groups;
+  }, [records]);
 
   const pptCount = list.filter((e) => e.source === 'ppt').length;
   const origCount = list.filter((e) => e.source === 'original').length;
@@ -440,7 +473,7 @@ export default function ExercisePanel({
           role="tab"
           aria-selected={view === 'list'}
           className={view === 'list' ? 'active' : ''}
-          onClick={() => setView('list')}
+          onClick={openList}
         >
           练习题
         </button>
@@ -449,9 +482,18 @@ export default function ExercisePanel({
           role="tab"
           aria-selected={view === 'wrong'}
           className={view === 'wrong' ? 'active' : ''}
-          onClick={openWrong}
+          onClick={() => openPanelView('wrong')}
         >
           错题本{wrongEntries.length > 0 ? `（${wrongEntries.length}）` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'records'}
+          className={view === 'records' ? 'active' : ''}
+          onClick={() => openPanelView('records')}
+        >
+          记录{records.length > 0 ? `（${records.length}）` : ''}
         </button>
       </div>
       {view === 'wrong' ? (
@@ -497,12 +539,53 @@ export default function ExercisePanel({
           ))}
           </div>
         </>
+      ) : view === 'records' ? (
+        <div className="panel-list" ref={listRef}>
+          {records.length === 0 && (
+            <div className="empty-hint">暂无做题记录：批改实操题或答完选择题后，每次记录都会保留在这里。</div>
+          )}
+          {recordGroups.map((g) => (
+            <section key={g.key} className="ex-group">
+              <h3 className="ex-group-title">{g.label}</h3>
+              {g.items.map((r) => (
+                <article key={r.id} className="ex-card record-card">
+                  <div className="ex-head">
+                    <span className={`badge ${r.source === 'ppt' ? 'badge-ppt' : 'badge-original'}`}>{r.sourceRef}</span>
+                    <span className="badge badge-muted">{r.kind === 'task' ? '实操' : '选择'}</span>
+                    {r.kind === 'task' ? (
+                      <span className={`badge ${r.passed === r.total ? 'badge-done' : 'badge-weak'}`}>
+                        {r.passed}/{r.total} {r.passed === r.total ? '通过' : '未通过'}
+                      </span>
+                    ) : (
+                      <span className={`badge ${r.correct ? 'badge-done' : 'badge-weak'}`}>{r.correct ? '正确' : '错误'}</span>
+                    )}
+                    <span className="record-time">{formatTime(r.time)}</span>
+                  </div>
+                  <div className="ex-title">{r.title}</div>
+                  {r.kind === 'task' && r.failedLabels && r.failedLabels.length > 0 && (
+                    <div className="record-detail bad">未通过：{r.failedLabels.join('；')}</div>
+                  )}
+                  {r.kind === 'choice' && (
+                    <div className={`record-detail${r.correct ? '' : ' bad'}`}>
+                      你选 {r.chosen}，正确答案 {r.answer}
+                    </div>
+                  )}
+                  <div className="grade-actions">
+                    <button type="button" className="btn" onClick={() => traceTo(r.exerciseId)}>
+                      溯源整道题
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </section>
+          ))}
+        </div>
       ) : (
         <>
-          {returnScroll !== null && (
+          {returnTo && (
             <div className="trace-return">
-              <button type="button" className="trace-back-btn" onClick={openWrong}>
-                ← 返回错题本
+              <button type="button" className="trace-back-btn" onClick={() => openPanelView(returnTo.view)}>
+                ← 返回{returnTo.view === 'wrong' ? '错题本' : '做题记录'}
               </button>
             </div>
           )}

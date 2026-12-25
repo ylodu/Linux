@@ -5,6 +5,7 @@
 }
 
 :root[data-theme='light'] {
+  color-scheme: light;
   --bg: #ffffff;
   --bg-soft: #f4f4f2;
   --surface: #ffffff;
@@ -38,39 +39,48 @@
   --badge-ppt-bg: #eeeeec;
   --badge-ppt-text: #444444;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #c9c9c2;
+  --scrollbar-thumb-hover: #a8a8a0;
+  --selection-bg: #d8e4f7;
 }
 
 :root[data-theme='dark'] {
-  --bg: #0a0b0e;
-  --bg-soft: #15171c;
-  --surface: #1e2128;
-  --text: #ededee;
-  --text-muted: #a3a8b0;
-  --border: #363c48;
-  --accent: #ff6b6b;
-  --accent-soft: #3d1d1d;
+  color-scheme: dark;
+  --bg: #0c0e12;
+  --bg-soft: #161920;
+  --surface: #1b1f27;
+  --text: #e9ebee;
+  --text-muted: #9aa1ab;
+  --border: #2e3540;
+  --accent: #ff7b7b;
+  --accent-soft: #3a1e1e;
   --ok: #5fcc84;
   --ok-soft: #16301f;
-  --code-bg: #22262e;
-  --code-text: #ededee;
-  --term-bg: #060709;
-  --term-text: #ececec;
+  --code-bg: #1f232b;
+  --code-text: #e9ebee;
+  --term-bg: #07080a;
+  --term-text: #e6e8ea;
   --term-prompt: #7fdca1;
   --term-error: #ff7a7a;
   --term-dir: #79bfff;
-  --term-muted: #8b929c;
-  --term-bar-bg: #1c2027;
-  --term-bar-text: #d8dbe0;
-  --term-border: #333a46;
-  --term-btn-bg: #2a303a;
+  --term-muted: #858c96;
+  --term-bar-bg: #181c22;
+  --term-bar-text: #d4d8de;
+  --term-border: #2c333d;
+  --term-btn-bg: #252b34;
   --term-btn-text: #eceef1;
-  --term-btn-border: #475061;
-  --term-tag-text: #0a0b0e;
-  --topbar-bg: #121419;
-  --panel-bg: #121419;
-  --panel-card-bg: #1e2128;
-  --panel-filter-bg: #171a20;
-  --badge-ppt-bg: #2b3039;
-  --badge-ppt-text: #d0d4da;
-  --shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  --term-btn-border: #3c4554;
+  --term-tag-text: #0c0e12;
+  --topbar-bg: #0f1218;
+  --panel-bg: #0f1218;
+  --panel-card-bg: #171b22;
+  --panel-filter-bg: #131720;
+  --badge-ppt-bg: #242a33;
+  --badge-ppt-text: #c9ced6;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #333b47;
+  --scrollbar-thumb-hover: #4a5565;
+  --selection-bg: #2c3b55;
 }

@@ -511,3 +511,95 @@ describe('more / less 分页交互', () => {
     expect(session.interactive).toBeNull();
   });
 });
+
+describe('应报错的场景（与真实 Linux 一致）', () => {
+  it('权限：非 root 不能读 /etc/shadow、/root，粘滞位目录不能删别人的文件', () => {
+    const { run } = mk();
+    expect(run('cat /etc/shadow').ok).toBe(true); // root 可读
+    run('mkdir /tmp/d');
+    run('touch /tmp/d/f');
+    run('chmod 777 /tmp/d');
+    run('su - admin');
+    expect(run('cat /etc/shadow').ok).toBe(false);
+    expect(run('grep root /etc/shadow').ok).toBe(false);
+    expect(run('head -n 1 /etc/shadow').ok).toBe(false);
+    expect(run('cd /root').ok).toBe(false);
+    expect(run('ls /root').ok).toBe(false);
+    expect(run('cat /root/.bashrc').ok).toBe(false);
+    expect(run('rm /tmp/core.dump').ok).toBe(false); // /tmp 粘滞位，root 的文件不能删
+    expect(run('rm /tmp/d/f').ok).toBe(true); // 普通 777 目录可以删
+  });
+
+  it('选项/参数非法时报错', () => {
+    const { run, s } = mk();
+    expect(run('useradd -z bob').ok).toBe(false);
+    expect(run('useradd -u abc bob').ok).toBe(false);
+    expect(run('useradd -u 1000 bob').ok).toBe(false);
+    expect(run('useradd -G nogroup bob').ok).toBe(false);
+    expect(s.users.bob).toBeUndefined(); // 出错不应留下半成品用户
+    expect(run('usermod -u 1000 user1').ok).toBe(false);
+    expect(run('usermod -z user1').ok).toBe(false);
+    expect(run('groupadd -z g1').ok).toBe(false);
+    expect(run('ls -z /etc').ok).toBe(false);
+    expect(run('cp -z /etc/passwd /tmp/x').ok).toBe(false);
+    expect(run('mkdir -z a').ok).toBe(false);
+    expect(run('rm -z a').ok).toBe(false);
+    expect(run('touch -z a').ok).toBe(false);
+    expect(run('head -n abc /etc/passwd').ok).toBe(false);
+    expect(run('chattr +z a').ok).toBe(false);
+    expect(run('find /etc -type z').ok).toBe(false);
+    expect(run('man ghostcmd').ok).toBe(false);
+    run('mkdir d1');
+    run('touch f1');
+    expect(run('cp -r d1 f1').ok).toBe(false); // 目录不能覆盖文件
+  });
+
+  it('磁盘/配额相关：已挂载不能 mkfs，fdisk -l 不存在的设备报错，配额未启用时 repquota 报错', () => {
+    const { run } = mk();
+    expect(run('fdisk -l /dev/notexist').ok).toBe(false);
+    expect(run('mkfs.xfs /dev/nvme0n1p3').ok).toBe(false); // 已挂载的根分区
+    run('fdisk /dev/sdb');
+    for (const c of ['n', 'p', '', '', '+500M', 'w']) {
+      expect(run(c).ok).toBe(true);
+    }
+    run('mkdir /mnt/t');
+    expect(run('mount /dev/sdb1 /mnt/t').ok).toBe(false); // 未格式化
+    expect(run('mkfs.xfs /dev/sdb1').ok).toBe(true);
+    expect(run('mount /dev/sdb1 /mnt/t').ok).toBe(true);
+    expect(run('mkfs.xfs /dev/sdb1').ok).toBe(false); // 已挂载
+    expect(run('mount /dev/sdb1 /mnt/t').ok).toBe(false); // 重复挂载
+    expect(run('repquota /home').ok).toBe(false); // 配额未启用
+  });
+});
+
+describe('重启虚拟机：运行态完全刷新', () => {
+  it('回到 root@/root，清空作业/会话/别名/历史，磁盘改动保留', () => {
+    const { run, s } = mk();
+    run('mkdir /root/keepme');
+    run('usermod -aG bobby user3');
+    run('su - admin');
+    run('cd /etc');
+    run('umask 0027');
+    run('alias foo="ls -l"');
+    run('screen -S sess1');
+    run('top &');
+    const r = run('reboot');
+    expect(r.refresh).toBe(true);
+    expect(s.currentUser).toBe('root');
+    expect(s.cwd).toBe('/root');
+    expect(s.umask).toBe('0022');
+    expect(s.aliases.foo).toBeUndefined();
+    expect(s.aliases.ll).toBe('ls -l');
+    expect(s.jobs).toEqual([]);
+    expect(s.screenSessions).toEqual([]);
+    expect(s.history).toEqual([]);
+    expect(s.processes.length).toBe(4);
+    // 磁盘上的持久化改动保留
+    expect(exists(s, '/root/keepme')).toBe(true);
+    expect(s.groups.bobby.members).toContain('user3');
+    // 重启前的命令不应再出现在 history 里（只会有刚刚这条 history 本身）
+    const h = run('history').output;
+    expect(h).not.toContain('reboot');
+    expect(h).not.toContain('su - admin');
+  });
+});

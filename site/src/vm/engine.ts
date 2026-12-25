@@ -22,6 +22,7 @@ import { humanMB, parseSizeMB, daysSinceEpoch } from './util';
 import { TYPE_NAMES } from './block';
 import { writeTextFile } from './ops';
 import { parseQuotaKB } from './quota';
+import { rebootSystem } from './reboot';
 
 const COMMANDS: Record<string, CmdFunc> = {
   ...fsCommands,
@@ -147,6 +148,7 @@ interface RunOutcome {
   out: string;
   ok: boolean;
   clear?: boolean;
+  refresh?: boolean;
   vim?: { path: string; content: string };
   logs: CommandLogEntry[];
 }
@@ -173,6 +175,8 @@ function runStage(
 ): RunOutcome {
   const argv = expandAliases(s, stage.argv);
   if (argv.length === 0) return { out: '', ok: true, logs };
+  const cwdBefore = s.cwd;
+  const userBefore = s.currentUser;
   const name = argv[0];
   const args = argv.slice(1);
   const fn = COMMANDS[name];
@@ -198,7 +202,7 @@ function runStage(
   }
   let out = res.out ?? '';
   const ok = res.ok !== false;
-  logs.push({ raw: fullRaw, argv, ok });
+  logs.push({ raw: fullRaw, argv, ok, cwd: cwdBefore, user: userBefore });
   if (stage.redirect && !res.vim) {
     const abs = resolvePath(s, stage.redirect.target);
     const content = out ? out + (out.endsWith('\n') ? '' : '\n') : '';
@@ -208,7 +212,7 @@ function runStage(
     }
     out = wr.warning ? wr.warning : '';
   }
-  return { out, ok, clear: res.clear, vim: res.vim, logs };
+  return { out, ok, clear: res.clear, refresh: res.refresh, vim: res.vim, logs };
 }
 
 function runArgvInternal(s: VmState, argv: string[], stdin: string): { out: string; ok: boolean } {
@@ -247,6 +251,7 @@ function runLine(
   const logs: CommandLogEntry[] = [];
   let ok = true;
   let clear = false;
+  let refresh = false;
   for (const p of pipelines) {
     if (p.background) {
       const id = s.jobs.length + 1;
@@ -262,11 +267,12 @@ function runLine(
       s.commandLog.push(...r.logs);
       if (!r.ok) ok = false;
       if (r.clear) clear = true;
+      if (r.refresh) refresh = true;
       stdin = r.out;
       if (isLast && r.out) outputs.push(r.out);
     }
   }
-  return { out: outputs.join('\n'), ok, clear, logs, pipelines };
+  return { out: outputs.join('\n'), ok, clear, refresh, logs, pipelines };
 }
 
 /* =====================================================================
@@ -331,6 +337,7 @@ export interface ExecOutput {
   output: string;
   ok: boolean;
   clear?: boolean;
+  refresh?: boolean;
   vim?: { path: string; content: string };
 }
 
@@ -443,12 +450,11 @@ export class VmSession {
     this.interactive = null;
   }
 
-  boot(): void {
-    const s = this.state;
-    if (!s.poweredOn) {
-      s.poweredOn = true;
-    }
+  boot(): ExecOutput {
+    const out = rebootSystem(this.state);
     this.interactive = null;
+    this.vim = null;
+    return { output: out, ok: true, refresh: true };
   }
 
   saveVim(content: string): string {
@@ -504,7 +510,7 @@ export class VmSession {
     const r = runLine(s, trimmed, (st) => {
       this.interactive = st;
     });
-    return { output: r.out, ok: r.ok, clear: r.clear };
+    return { output: r.out, ok: r.ok, clear: r.clear, refresh: r.refresh };
   }
 
   private handleInteractive(raw: string): { out: string; ok: boolean } {

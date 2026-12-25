@@ -8,10 +8,14 @@ import VimEditor from '../components/VimEditor';
 import ExercisePanel from '../components/ExercisePanel';
 import type { ChoiceAnswer, GradeRecord } from '../components/ExercisePanel';
 import type { TaskExercise } from '../vm/types';
+import { exercises } from '../data/exercises';
+import { loadRecords, newRecordId, saveRecords } from '../lib/records';
+import type { ExerciseRecord } from '../lib/records';
 
 const VM_KEY = 'linux-review.vm.v2';
 const ANSWERS_KEY = 'linux-review.answers.v1';
 const GRADES_KEY = 'linux-review.grades.v1';
+const SNAPSHOT_KEY = 'linux-review.snapshot.v1';
 
 type LineKind = 'cmd' | 'out' | 'err' | 'sys';
 
@@ -35,6 +39,27 @@ function loadVmState(): VmState {
     // 存档损坏则回到初始快照
   }
   return createInitialState();
+}
+
+type SavedSnapshot = { time: number; state: VmState };
+
+function loadSnapshot(): SavedSnapshot | null {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_KEY);
+    if (!raw) return null;
+    const obj = JSON.parse(raw) as SavedSnapshot;
+    const st = obj?.state;
+    if (obj && typeof obj.time === 'number' && st && st.version === 2 && st.fs && st.disks && st.users && st.lvm && st.quotas) return obj;
+  } catch {
+    // 快照损坏视为没有快照
+  }
+  return null;
+}
+
+function fmtClock(t: number): string {
+  const d = new Date(t);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function loadAnswers(): Record<string, ChoiceAnswer> {
@@ -92,10 +117,12 @@ function saveJson(key: string, value: unknown): void {
 
 const WELCOME = '模拟虚拟机已启动（Server01，RHEL 8）。在终端输入命令；右侧可选择 PPT 练习或原创题。';
 
-export default function VmPage() {
+export default function VmPage({ active = true }: { active?: boolean }) {
   const sessionRef = useRef<VmSession | null>(null);
   if (!sessionRef.current) sessionRef.current = new VmSession(loadVmState());
   const session = sessionRef.current;
+
+  const [snapshotTime, setSnapshotTime] = useState<number | null>(() => loadSnapshot()?.time ?? null);
 
   const [tick, setTick] = useState(0);
   const [lines, setLines] = useState<TermLine[]>([{ id: 0, kind: 'sys', text: WELCOME }]);
@@ -106,6 +133,7 @@ export default function VmPage() {
   const [vim, setVim] = useState<VimState | null>(null);
   const [answers, setAnswers] = useState<Record<string, ChoiceAnswer>>(loadAnswers);
   const [grades, setGrades] = useState<Record<string, GradeRecord>>(loadGrades);
+  const [records, setRecords] = useState<ExerciseRecord[]>(loadRecords);
   const termRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -127,6 +155,11 @@ export default function VmPage() {
     if (!vim) inputRef.current?.focus();
   }, [vim]);
 
+  // 从其它页面切回虚拟机时，重新聚焦终端输入框（页面本身一直保持挂载，输入内容不丢）
+  useEffect(() => {
+    if (active && !vim) window.setTimeout(() => inputRef.current?.focus(), 0);
+  }, [active, vim]);
+
   const pushLines = (items: { kind: LineKind; text: string }[]) => {
     if (items.length === 0) return;
     setLines((prev) => [...prev, ...items.map((it) => ({ id: lineId.current++, kind: it.kind, text: it.text }))]);
@@ -141,6 +174,16 @@ export default function VmPage() {
     const wasInteractive = !!session.interactive;
     const prompt = session.getPrompt();
     const res = session.execute(raw);
+    if (res.refresh) {
+      // 重启 / 开机：完全刷新终端显示，只保留本次重启的输出
+      const outLines = res.output ? res.output.split('\n') : ['虚拟机已重启。'];
+      setLines(outLines.map((t) => ({ id: lineId.current++, kind: 'sys' as const, text: t })));
+      setInput('');
+      histIdx.current = -1;
+      setTick((t) => t + 1);
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+      return;
+    }
     const added: TermLine[] = [{ id: lineId.current++, kind: 'cmd', text: raw, prompt }];
     if (res.output) {
       for (const t of res.output.split('\n')) {
@@ -240,31 +283,52 @@ export default function VmPage() {
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
+  const handleSaveSnapshot = () => {
+    try {
+      const time = Date.now();
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ time, state: session.state }));
+      setSnapshotTime(time);
+      pushLines([{ kind: 'sys', text: `已保存快照（${fmtClock(time)}）：之后点“恢复快照”可回到当前状态。` }]);
+    } catch {
+      pushLines([{ kind: 'sys', text: '保存快照失败：浏览器本地存储不可用。' }]);
+    }
+  };
+
   const handleResetSnapshot = () => {
-    if (!window.confirm('确定恢复快照吗？当前虚拟机里的所有修改将丢失（答题记录保留）。')) return;
-    session.reset(createInitialState());
+    const snap = loadSnapshot();
+    const tip = snap
+      ? `确定恢复到 ${fmtClock(snap.time)} 保存的快照吗？当前虚拟机里未保存的修改会丢失（答题记录保留）。`
+      : '还没有保存过快照，将恢复到初始状态。确定继续吗？当前虚拟机里的所有修改将丢失（答题记录保留）。';
+    if (!window.confirm(tip)) return;
+    session.reset(snap ? snap.state : createInitialState());
     session.discardVim();
     setVim(null);
     setInput('');
     histIdx.current = -1;
-    setLines([{ id: lineId.current++, kind: 'sys', text: '已恢复快照：虚拟机回到初始状态。' }]);
+    setLines([
+      {
+        id: lineId.current++,
+        kind: 'sys',
+        text: snap ? `已恢复快照：虚拟机回到 ${fmtClock(snap.time)} 保存的状态。` : '已恢复初始状态：虚拟机回到初始状态。',
+      },
+    ]);
     setTick((t) => t + 1);
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const handleRebootButton = () => {
-    if (!session.state.poweredOn) {
-      session.boot();
-      pushLines([{ kind: 'sys', text: '虚拟机已重新开机。' }]);
-      setTick((t) => t + 1);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
-      return;
-    }
     if (vim) {
       session.discardVim();
       setVim(null);
     }
-    runExternal('reboot');
+    session.cancelInteractive();
+    const res = session.state.poweredOn ? session.execute('reboot') : session.boot();
+    const outLines = res.output ? res.output.split('\n') : ['虚拟机已重启。'];
+    setInput('');
+    histIdx.current = -1;
+    setLines(outLines.map((t) => ({ id: lineId.current++, kind: 'sys' as const, text: t })));
+    setTick((t) => t + 1);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const handleVimSave = (content: string) => {
@@ -286,7 +350,33 @@ export default function VmPage() {
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
+  const pushRecord = (rec: ExerciseRecord) => {
+    setRecords((prev) => {
+      const next = [rec, ...prev].slice(0, 300);
+      saveRecords(next);
+      return next;
+    });
+  };
+
   const handleSelect = (id: string, key: string) => {
+    if (!answers[id]?.submitted) {
+      const ex = exercises.find((e) => e.id === id);
+      if (ex && ex.kind === 'choice') {
+        pushRecord({
+          id: newRecordId(),
+          kind: 'choice',
+          exerciseId: ex.id,
+          title: ex.title,
+          sourceRef: ex.sourceRef,
+          source: ex.source,
+          project: ex.project,
+          time: Date.now(),
+          chosen: key,
+          answer: ex.answer,
+          correct: key === ex.answer,
+        });
+      }
+    }
     setAnswers((prev) => {
       if (prev[id]?.submitted) return prev;
       const next = { ...prev, [id]: { key, submitted: true } };
@@ -305,12 +395,28 @@ export default function VmPage() {
   };
 
   const handleGrade = (ex: TaskExercise, results: boolean[]) => {
+    const passed = results.filter(Boolean).length;
+    const failedLabels = ex.checks.filter((_, i) => !results[i]).map((c) => c.label);
+    const time = Date.now();
+    pushRecord({
+      id: newRecordId(),
+      kind: 'task',
+      exerciseId: ex.id,
+      title: ex.title,
+      sourceRef: ex.sourceRef,
+      source: ex.source,
+      project: ex.project,
+      time,
+      passed,
+      total: ex.checks.length,
+      failedLabels,
+    });
     const record: GradeRecord = {
       total: ex.checks.length,
-      passed: results.filter(Boolean).length,
+      passed,
       results: results.slice(),
-      failedLabels: ex.checks.filter((_, i) => !results[i]).map((c) => c.label),
-      time: Date.now(),
+      failedLabels,
+      time,
     };
     setGrades((prev) => {
       const next = { ...prev, [ex.id]: record };
@@ -322,8 +428,10 @@ export default function VmPage() {
   const handleClearRecords = () => {
     setAnswers({});
     setGrades({});
+    setRecords([]);
     saveJson(ANSWERS_KEY, {});
     saveJson(GRADES_KEY, {});
+    saveRecords([]);
   };
 
   const state = session.state;
@@ -383,7 +491,15 @@ export default function VmPage() {
           </div>
         )}
         <div className="vm-toolbar">
-          <button type="button" className="btn btn-danger" onClick={handleResetSnapshot}>
+          <button type="button" className="btn" onClick={handleSaveSnapshot} title="把当前虚拟机状态存为快照">
+            保存快照
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={handleResetSnapshot}
+            title={snapshotTime ? `恢复到 ${fmtClock(snapshotTime)} 保存的快照` : '还没有保存过快照，将恢复到初始状态'}
+          >
             恢复快照
           </button>
           <button type="button" className="btn" onClick={handleRebootButton}>
@@ -399,6 +515,7 @@ export default function VmPage() {
         tick={tick}
         answers={answers}
         grades={grades}
+        records={records}
         onSelect={handleSelect}
         onRetryChoice={handleRetryChoice}
         onGrade={handleGrade}

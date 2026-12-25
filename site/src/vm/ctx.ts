@@ -73,6 +73,8 @@ export interface CmdResult {
   out?: string;
   ok?: boolean;
   clear?: boolean;
+  /** 重启/开机：终端清屏并只显示本次重启输出，刷新整个虚拟机运行状态 */
+  refresh?: boolean;
   vim?: { path: string; content: string };
 }
 

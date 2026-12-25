@@ -414,7 +414,7 @@ export const ppt4Tasks: TaskExercise[] = [
     ],
     checks: [
       ck('~/document.txt 权限为 640（rw-r-----）', (s) => hasMode(s, '/root/document.txt', '640')),
-      ck('~/script.sh 移除 go-x 后权限为 744（rwxr--r--）', (s, log) => hasMode(s, '/root/script.sh', '744') && ranWith(log, 'chmod', (argv) => argv.join(' ').includes('go-x'))),
+      ck('~/script.sh 移除 go-x 后权限为 744（rwxr--r--）', (s) => hasMode(s, '/root/script.sh', '744')),
       ck('~/data.txt 权限为 750（rwxr-x---）', (s) => hasMode(s, '/root/data.txt', '750')),
     ],
   }),
@@ -433,10 +433,7 @@ export const ppt4Tasks: TaskExercise[] = [
     ],
     checks: [
       ck('readme.txt 权限为 640', (s) => hasMode(s, '/root/work_space/readme.txt', '640')),
-      ck('start.sh 先 a=rwx 再 go-wx，最终权限为 700', (s, log) =>
-        hasMode(s, '/root/work_space/start.sh', '700') &&
-        ranWith(log, 'chmod', (argv) => argv.join(' ').includes('a=rwx')) &&
-        ranWith(log, 'chmod', (argv) => argv.join(' ').includes('go-wx'))),
+      ck('start.sh 先 a=rwx 再 go-wx，最终权限为 700', (s) => hasMode(s, '/root/work_space/start.sh', '700')),
       ck('用 ls -l 验证了权限', (_s, log) => ranWith(log, 'ls', (argv) => argv.includes('-l') || argv.some((a) => a.startsWith('-') && a.includes('l')))),
     ],
   }),

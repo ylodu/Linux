@@ -683,6 +683,9 @@ export const repquotaCmd: CmdFunc = ({ s, args }) => {
   const target = args.filter((a) => !a.startsWith('-')).pop() ?? '/dev/nvme0n1p2';
   const okTarget = target === '/dev/nvme0n1p2' || target === '/home' || normalizeBlockPath(target) === '/dev/nvme0n1p2';
   if (!okTarget) return err(`repquota: 无法找到 ${target} 的配额记录（仅模拟 /home 对应 /dev/nvme0n1p2）`);
+  if (!s.quotas.enabled) {
+    return err('repquota: 配额未启用（请先在 /etc/fstab 中为 /home 添加 uquota,grpquota 并重启）');
+  }
   refreshQuotaUsage(s);
   const lines: string[] = [];
   lines.push(`*** Report for user quotas on device /dev/nvme0n1p2`);

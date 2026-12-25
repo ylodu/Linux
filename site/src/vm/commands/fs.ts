@@ -3,6 +3,7 @@ import type { ArchiveEntry, DirNode, FileNode, FsNode, VmState } from '../types'
 import {
   basename,
   canModifyNode,
+  canTraverse,
   dirname,
   getDir,
   getHome,
@@ -41,6 +42,7 @@ function readTarget(s: VmState, abs: string): { text: string; ok: true } | { err
   const node = getNode(s, abs);
   if (!node) return { ok: false, error: `没有那个文件或目录` };
   if (node.type === 'dir') return { ok: false, error: `是一个目录` };
+  if (!canTraverse(s, abs, 'r')) return { ok: false, error: `权限不够` };
   return { ok: true, text: getFileContent(s, abs, node) };
 }
 
@@ -56,7 +58,7 @@ export const cdCmd: CmdFunc = ({ s, args }) => {
   else target = resolvePath(s, arg);
   const node = getDir(s, target);
   if (!node) return err(`cd: ${arg}: 没有那个文件或目录`);
-  if (!hasPerm(s, node, 'x')) return err(`cd: ${arg}: 权限不够`);
+  if (!canTraverse(s, target, 'x')) return err(`cd: ${arg}: 权限不够`);
   if (target !== s.cwd) s.previousCwd = s.cwd;
   s.cwd = target;
   return { ok: true };
@@ -84,12 +86,18 @@ function lsEntry(s: VmState, abs: string, name: string, node: FsNode, long: bool
   return `${typeCh}${perm} ${links} ${node.owner} ${node.group} ${sizeStr} ${mtimeText(node.mtimeDays, node.mtimeLabel)} ${name}`;
 }
 
+const LS_KNOWN_FLAGS = new Set(['a', 'l', 't', 'F', 'R', 'd', 'h', 'g', '1']);
+
 export const lsCmd: CmdFunc = ({ s, args }) => {
   const flags = new Set<string>();
   const paths: string[] = [];
   for (const a of args) {
-    if (a.startsWith('-') && a.length > 1) for (const ch of a.slice(1)) flags.add(ch);
-    else paths.push(a);
+    if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (!LS_KNOWN_FLAGS.has(ch)) return err(`ls: 无效选项 -- '${ch}'`);
+        flags.add(ch);
+      }
+    } else paths.push(a);
   }
   if (paths.length === 0) paths.push('');
   const long = flags.has('l');
@@ -101,6 +109,11 @@ export const lsCmd: CmdFunc = ({ s, args }) => {
   const listDir = (abs: string, displayArg: string, showHeader: boolean) => {
     const dir = getDir(s, abs);
     if (!dir) return;
+    if (!hasPerm(s, dir, 'r')) {
+      out.push(`ls: 无法打开目录 '${displayArg}': 权限不够`);
+      hadError = true;
+      return;
+    }
     let entries = Object.entries(dir.children).filter(([n]) => showAll || !n.startsWith('.'));
     if (flags.has('t')) entries.sort((a, b) => a[1].mtimeDays - b[1].mtimeDays || a[0].localeCompare(b[0]));
     else entries.sort((a, b) => a[0].localeCompare(b[0]));
@@ -132,6 +145,11 @@ export const lsCmd: CmdFunc = ({ s, args }) => {
       hadError = true;
       continue;
     }
+    if (!canTraverse(s, abs)) {
+      out.push(`ls: 无法访问 '${label}': 权限不够`);
+      hadError = true;
+      continue;
+    }
     if (node.type === 'file') {
       out.push(lsEntry(s, abs, label, node, long, flags));
     } else if (flags.has('d')) {
@@ -151,8 +169,17 @@ export const lsCmd: CmdFunc = ({ s, args }) => {
 /* ---------------- mkdir / rmdir ---------------- */
 
 export const mkdirCmd: CmdFunc = ({ s, args }) => {
-  const parents = args.includes('-p');
-  const paths = args.filter((a) => !a.startsWith('-'));
+  let parents = false;
+  const paths: string[] = [];
+  for (const a of args) {
+    if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (ch === 'p') parents = true;
+        else if (ch === 'v') continue;
+        else return err(`mkdir: 无效选项 -- '${ch}'`);
+      }
+    } else paths.push(a);
+  }
   const out: string[] = [];
   let ok = true;
   for (const p of paths) {
@@ -267,8 +294,11 @@ export const touchCmd: CmdFunc = ({ s, args }) => {
     const a = args[i];
     if (a === '-d') dateStr = args[++i];
     else if (a.startsWith('-d') && a.length > 2) dateStr = a.slice(2);
-    else if (a.startsWith('-') && a.length > 1) continue;
-    else files.push(a);
+    else if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (!'amcf'.includes(ch)) return err(`touch: 无效选项 -- '${ch}'`);
+      }
+    } else files.push(a);
   }
   if (files.length === 0) return err('touch: 缺少文件操作数');
   const out: string[] = [];
@@ -322,12 +352,18 @@ function isDirAt(s: VmState, abs: string): boolean {
   return !!n && n.type === 'dir';
 }
 
+const CP_KNOWN_FLAGS = new Set(['r', 'R', 'a', 'i', 'f', 'u', 'v']);
+
 export const cpCmd: CmdFunc = ({ s, args }) => {
   const flags = new Set<string>();
   const operands: string[] = [];
   for (const a of args) {
-    if (a.startsWith('-') && a.length > 1) for (const ch of a.slice(1)) flags.add(ch);
-    else operands.push(a);
+    if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (!CP_KNOWN_FLAGS.has(ch)) return err(`cp: 无效选项 -- '${ch}'`);
+        flags.add(ch);
+      }
+    } else operands.push(a);
   }
   if (operands.length < 2) return err('cp: 缺少文件操作数');
   const recursive = flags.has('r') || flags.has('R') || flags.has('a');
@@ -351,7 +387,17 @@ export const cpCmd: CmdFunc = ({ s, args }) => {
       ok = false;
       return;
     }
+    if (!canTraverse(s, srcAbs, 'r')) {
+      out.push(`cp: 无法读取'${srcArg}': 权限不够`);
+      ok = false;
+      return;
+    }
     const existing = getNode(s, targetAbs);
+    if (srcNode.type === 'dir' && existing && existing.type === 'file') {
+      out.push(`cp: 无法用目录 '${srcArg}' 覆盖非目录 '${destArg}'`);
+      ok = false;
+      return;
+    }
     if (flags.has('u') && existing && existing.type === 'file' && srcNode.type === 'file') {
       if (srcNode.mtimeDays >= existing.mtimeDays) return; // 源不比目标新，不复制
     }
@@ -434,7 +480,14 @@ export const cpCmd: CmdFunc = ({ s, args }) => {
 };
 
 export const mvCmd: CmdFunc = ({ s, args }) => {
-  const operands = args.filter((a) => !(a.startsWith('-') && a.length > 1));
+  const operands: string[] = [];
+  for (const a of args) {
+    if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (!'ifv'.includes(ch)) return err(`mv: 无效选项 -- '${ch}'`);
+      }
+    } else operands.push(a);
+  }
   if (operands.length < 2) return err('mv: 缺少文件操作数');
   const destArg = operands[operands.length - 1];
   const srcs = operands.slice(0, -1);
@@ -506,6 +559,11 @@ export const mvCmd: CmdFunc = ({ s, args }) => {
       ok = false;
       continue;
     }
+    if (!isRoot(s) && (!hasPerm(s, oldPar, 'w') || !hasPerm(s, oldPar, 'x'))) {
+      out.push(`mv: 无法移动 '${srcArg}': 权限不够`);
+      ok = false;
+      continue;
+    }
     delete oldPar.children[basename(srcAbs)];
     // 如果目标已存在且不是目录（覆盖）
     if (!targetIsDir && targetPar.children[basename(targetAbs)]) {
@@ -521,8 +579,12 @@ export const rmCmd: CmdFunc = ({ s, args }) => {
   const flags = new Set<string>();
   const paths: string[] = [];
   for (const a of args) {
-    if (a.startsWith('-') && a.length > 1) for (const ch of a.slice(1)) flags.add(ch);
-    else paths.push(a);
+    if (a.startsWith('-') && a.length > 1) {
+      for (const ch of a.slice(1)) {
+        if (!'rRfiv'.includes(ch)) return err(`rm: 无效选项 -- '${ch}'`);
+        flags.add(ch);
+      }
+    } else paths.push(a);
   }
   const recursive = flags.has('r') || flags.has('R');
   const force = flags.has('f');
@@ -611,19 +673,24 @@ export const catCmd: CmdFunc = ({ s, args, stdin }) => {
   return { out: out.join('\n'), ok };
 };
 
-function parseHeadTail(args: string[]): { n: number; bytes?: number; fromStart: boolean; files: string[] } {
+function parseHeadTail(
+  args: string[],
+  cmd: string,
+): { n: number; bytes?: number; fromStart: boolean; files: string[]; error?: string } {
   let n = 10;
   let bytes: number | undefined;
   let fromStart = false;
   const files: string[] = [];
+  const fail = (error: string) => ({ n, bytes, fromStart, files, error });
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-n') {
-      const v = args[++i] ?? '';
-      if (v.startsWith('+')) {
-        fromStart = true;
-        n = parseInt(v.slice(1), 10);
-      } else n = parseInt(v, 10);
+      const v = args[++i];
+      if (v === undefined) return fail(`${cmd}: 选项 '-n' 需要参数`);
+      const m = /^(\+?)(\d+)$/.exec(v);
+      if (!m) return fail(`${cmd}: 无效的数字: '${v}'`);
+      if (m[1]) fromStart = true;
+      n = parseInt(m[2], 10);
     } else if (/^-n\+\d+$/.test(a)) {
       fromStart = true;
       n = parseInt(a.slice(3), 10);
@@ -632,12 +699,14 @@ function parseHeadTail(args: string[]): { n: number; bytes?: number; fromStart: 
     } else if (/^-\d+$/.test(a)) {
       n = parseInt(a.slice(1), 10);
     } else if (a === '-c') {
-      bytes = parseInt(args[++i], 10);
+      const v = args[++i];
+      if (v === undefined) return fail(`${cmd}: 选项 '-c' 需要参数`);
+      if (!/^\d+$/.test(v)) return fail(`${cmd}: 无效的数字: '${v}'`);
+      bytes = parseInt(v, 10);
     } else if (a.startsWith('-') && a.length > 1) {
-      continue;
+      return fail(`${cmd}: 无效选项 -- '${a}'`);
     } else files.push(a);
   }
-  if (!Number.isFinite(n)) n = 10;
   return { n, bytes, fromStart, files };
 }
 
@@ -654,7 +723,9 @@ function readMany(s: VmState, files: string[], stdin: string): { text: string; o
 }
 
 export const headCmd: CmdFunc = ({ s, args, stdin }) => {
-  const { n, bytes, files } = parseHeadTail(args);
+  const p = parseHeadTail(args, 'head');
+  if (p.error) return err(p.error);
+  const { n, bytes, files } = p;
   const r = readMany(s, files, stdin);
   if (!r.ok) return err(`head: ${r.err}`);
   if (bytes !== undefined) {
@@ -666,7 +737,9 @@ export const headCmd: CmdFunc = ({ s, args, stdin }) => {
 };
 
 export const tailCmd: CmdFunc = ({ s, args, stdin }) => {
-  const { n, bytes, fromStart, files } = parseHeadTail(args);
+  const p = parseHeadTail(args, 'tail');
+  if (p.error) return err(p.error);
+  const { n, bytes, fromStart, files } = p;
   const r = readMany(s, files, stdin);
   if (!r.ok) return err(`tail: ${r.err}`);
   if (bytes !== undefined) {
@@ -797,6 +870,10 @@ export const findCmd: CmdFunc = ({ s, args, run }) => {
   }
   const startAbs = resolvePath(s, startArg);
   if (!getNode(s, startAbs)) return err(`find: '${startArg}': 没有那个文件或目录`);
+  const startNode = getNode(s, startAbs)!;
+  if (!isRoot(s) && startNode.type === 'dir' && !hasPerm(s, startNode, 'r')) {
+    return err(`find: '${startArg}': 权限不够`);
+  }
   let namePattern: string | undefined;
   let type: string | undefined;
   let mtime: { op: string; n: number } | undefined;
@@ -810,6 +887,9 @@ export const findCmd: CmdFunc = ({ s, args, run }) => {
     } else if (a === '-type') {
       type = args[++i];
       i++;
+      if (type !== 'f' && type !== 'd') {
+        return err(`find: 无效的 -type 参数 '${type ?? ''}'（有效值：f 普通文件、d 目录）`);
+      }
     } else if (a === '-mtime') {
       const v = args[++i] ?? '';
       i++;
@@ -844,7 +924,6 @@ export const findCmd: CmdFunc = ({ s, args, run }) => {
     if (nameRe && !nameRe.test(testName)) continue;
     if (type === 'f' && item.node.type !== 'file') continue;
     if (type === 'd' && item.node.type !== 'dir') continue;
-    if (type && type !== 'f' && type !== 'd') continue;
     if (mtime) {
       const age = item.node.mtimeDays;
       if (mtime.op === '+' && !(age > mtime.n)) continue;
