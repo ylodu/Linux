@@ -657,3 +657,17 @@ describe('按标准语法校验参数', () => {
     expect(run('find /tmp -type f -exec rm {} +').ok).toBe(true);
   });
 });
+
+describe('usermod 选项大小写与参数校验', () => {
+  it('-l 改名必须带新用户名，-u 改 UID 必须带数字；-L/-U 才是锁定/解锁', () => {
+    const { run, s } = mk();
+    run('useradd tom');
+    expect(run('usermod tom -l').ok).toBe(false); // -l 需要新登录名
+    expect(run('usermod tom -u').ok).toBe(false); // -u 需要 UID
+    expect(s.users.tom.locked).toBeFalsy();
+    expect(run('usermod -L tom').ok).toBe(true);
+    expect(s.users.tom.locked).toBe(true);
+    expect(run('usermod -U tom').ok).toBe(true);
+    expect(s.users.tom.locked).toBe(false);
+  });
+});

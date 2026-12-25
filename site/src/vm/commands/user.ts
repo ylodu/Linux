@@ -194,23 +194,29 @@ export const usermodCmd: CmdFunc = ({ s, args }) => {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-u') {
-      const v = args[++i] ?? '';
+      const v = args[++i];
+      if (v === undefined) return err(`usermod: 选项 '-u' 需要 UID 参数`);
       if (!/^\d+$/.test(v)) return err(`usermod: 无效的 UID '${v}'`);
       opts.u = parseInt(v, 10);
-    } else if (a === '-g') opts.g = args[++i];
-    else if (a === '-G') opts.G = args[++i];
-    else if (a === '-aG') {
+    } else if (a === '-g' || a === '-G' || a === '-d' || a === '-s' || a === '-c' || a === '-l' || a === '-e') {
+      const v = args[++i];
+      if (v === undefined) return err(`usermod: 选项 '${a}' 需要参数`);
+      if (a === '-g') opts.g = v;
+      else if (a === '-G') opts.G = v;
+      else if (a === '-d') opts.d = v;
+      else if (a === '-s') opts.s = v;
+      else if (a === '-c') opts.c = v;
+      else if (a === '-l') opts.l = v;
+      else opts.e = v;
+    } else if (a === '-aG') {
+      const v = args[++i];
+      if (v === undefined) return err(`usermod: 选项 '-aG' 需要组名参数`);
       opts.append = true;
-      opts.G = args[++i];
+      opts.G = v;
     } else if (a === '-a') opts.append = true;
-    else if (a === '-d') opts.d = args[++i];
     else if (a === '-m') opts.move = true;
-    else if (a === '-s') opts.s = args[++i];
-    else if (a === '-c') opts.c = args[++i];
     else if (a === '-L') opts.L = true;
     else if (a === '-U') opts.U = true;
-    else if (a === '-l') opts.l = args[++i];
-    else if (a === '-e') opts.e = args[++i];
     else if (a === '-f') {
       const v = args[++i] ?? '';
       if (!/^-?\d+$/.test(v)) return err(`usermod: 无效的 -f 值 '${v}'`);

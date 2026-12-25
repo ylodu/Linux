@@ -128,10 +128,15 @@ export const ppt3: TaskExercise[] = [
       }),
       ck('新家目录 /var/tom 已创建并迁移', (s) => isDir(s, '/var/tom') && notExists(s, '/home/tom')),
       ck('tom 已加入附属组 project_x', (s) => userInGroup(s, 'tom', 'project_x')),
-      ck('执行过锁定（usermod -L）与解锁（usermod -U）', (s, log) =>
-        s.users.tom?.locked === false &&
-        log.some((e) => e.argv[0] === 'usermod' && e.argv.includes('-L')) &&
-        log.some((e) => e.argv[0] === 'usermod' && e.argv.includes('-U'))),
+      ck('执行过锁定（usermod -L）与解锁（usermod -U）', (s, log) => {
+        const locked =
+          log.some((e) => e.argv[0] === 'usermod' && e.argv.includes('-L') && e.argv.includes('tom')) ||
+          log.some((e) => e.argv[0] === 'passwd' && e.argv.includes('-l') && e.argv.includes('tom'));
+        const unlocked =
+          log.some((e) => e.argv[0] === 'usermod' && e.argv.includes('-U') && e.argv.includes('tom')) ||
+          log.some((e) => e.argv[0] === 'passwd' && e.argv.includes('-u') && e.argv.includes('tom'));
+        return s.users.tom?.locked === false && locked && unlocked;
+      }),
     ],
   }),
   task({
