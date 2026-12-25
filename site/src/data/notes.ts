@@ -517,7 +517,7 @@ export const notes: NoteItem[] = [
     formulas: ['passwd                 root 修改自己的密码', 'passwd user1           root 修改 user1 的密码', 'passwd -l user1        锁定', 'passwd -u user1        解锁', 'passwd -S user1        查看状态'],
     keywords: ['密码', '锁定', '解锁'],
   }),
-  n(3, '3.4 passwd 与 chage', 'p3-chage', 'chage 密码策略', '选项：-l 列出、-m 最短存活、-M 最长存活、-W 过期前警告、-I 过期后停用、-E 账户到期日、-d 上次修改日期。', {
+  n(3, '3.4 passwd 与 chage', 'p3-chage', 'chage 密码策略', '选项：-l 列出（小写字母 L）、-m 最短存活、-M 最长存活、-W 过期前警告、-I 过期后停用（大写字母 i，不是小写 l）、-E 账户到期日、-d 上次修改日期。', {
     isKey: true,
     source: '项目3 P21-22',
     formulas: ['chage -m 6 -M 60 -W 5 user1', 'chage -l user1'],
