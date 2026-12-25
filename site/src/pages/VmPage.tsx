@@ -316,6 +316,24 @@ export default function VmPage({ active = true }: { active?: boolean }) {
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
+  // 还原虚拟机：丢弃所有磁盘/用户/分区改动，回到刚创建的初始状态（答题记录与已保存的快照保留）
+  const handleFactoryReset = () => {
+    if (
+      !window.confirm(
+        '确定还原虚拟机吗？将恢复到刚创建的初始状态，虚拟机里的所有文件、用户、分区等修改都会丢失（答题记录和已保存的快照保留）。',
+      )
+    )
+      return;
+    session.reset(createInitialState());
+    session.discardVim();
+    setVim(null);
+    setInput('');
+    histIdx.current = -1;
+    setLines([{ id: lineId.current++, kind: 'sys', text: '已还原虚拟机：已恢复到初始状态（文件、用户、磁盘分区均为初始状态）。' }]);
+    setTick((t) => t + 1);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
   const handleRebootButton = () => {
     if (vim) {
       session.discardVim();
@@ -501,6 +519,14 @@ export default function VmPage({ active = true }: { active?: boolean }) {
             title={snapshotTime ? `恢复到 ${fmtClock(snapshotTime)} 保存的快照` : '还没有保存过快照，将恢复到初始状态'}
           >
             恢复快照
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={handleFactoryReset}
+            title="恢复到刚创建的初始状态（清空所有文件/用户/分区改动，答题记录和已保存的快照保留）"
+          >
+            还原虚拟机
           </button>
           <button type="button" className="btn" onClick={handleRebootButton}>
             {state.poweredOn ? '重启虚拟机' : '重新开机'}
