@@ -603,3 +603,24 @@ describe('重启虚拟机：运行态完全刷新', () => {
     expect(h).not.toContain('su - admin');
   });
 });
+
+describe('报错文案与真实 Linux 对齐', () => {
+  it('cd 到普通文件报“不是目录”，不存在的路径报“没有那个文件或目录”', () => {
+    const { run } = mk();
+    const r1 = run('cd /etc/passwd');
+    expect(r1.ok).toBe(false);
+    expect(r1.output).toContain('不是目录');
+    const r2 = run('cd /etc/nofile');
+    expect(r2.ok).toBe(false);
+    expect(r2.output).toContain('没有那个文件或目录');
+  });
+
+  it('find -exec 缺少结尾 \; 时报错，不把参数当命令执行', () => {
+    const { run } = mk();
+    const r1 = run('find /tmp -type f -exec rm {}');
+    expect(r1.ok).toBe(false);
+    expect(r1.output).toContain('缺少结束符');
+    const r2 = run('find /tmp -type f -exec rm {} \\;');
+    expect(r2.ok).toBe(true);
+  });
+});

@@ -56,8 +56,11 @@ export const cdCmd: CmdFunc = ({ s, args }) => {
   if (!arg || arg === '~') target = getHome(s);
   else if (arg === '-') target = s.previousCwd;
   else target = resolvePath(s, arg);
+  const rawNode = getNode(s, target);
+  if (!rawNode) return err(`cd: ${arg}: 没有那个文件或目录`);
+  if (rawNode.type !== 'dir') return err(`cd: ${arg}: 不是目录`);
   const node = getDir(s, target);
-  if (!node) return err(`cd: ${arg}: 没有那个文件或目录`);
+  if (!node) return err(`cd: ${arg}: 不是目录`);
   if (!canTraverse(s, target, 'x')) return err(`cd: ${arg}: 权限不够`);
   if (target !== s.cwd) s.previousCwd = s.cwd;
   s.cwd = target;
@@ -904,11 +907,18 @@ export const findCmd: CmdFunc = ({ s, args, run }) => {
     } else if (a === '-exec') {
       i++;
       const cmd: string[] = [];
-      while (i < args.length && args[i] !== ';') {
+      let closed = false;
+      while (i < args.length) {
+        if (args[i] === ';') {
+          closed = true;
+          break;
+        }
         cmd.push(args[i]);
         i++;
       }
+      if (!closed) return err('find: -exec 缺少结束符（命令末尾应写 \\; ）');
       i++; // skip ';'
+      if (cmd.length === 0) return err('find: -exec 缺少要执行的命令');
       execCmd = cmd;
     } else {
       i++;
