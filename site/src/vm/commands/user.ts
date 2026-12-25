@@ -305,11 +305,25 @@ export const userdelCmd: CmdFunc = ({ s, args }) => {
 
 export const passwdCmd: CmdFunc = ({ s, args, stdin, openInteractive }) => {
   const flags = new Set<string>();
+  const nums: { n?: number; x?: number; w?: number; i?: number } = {};
   let user = '';
-  for (const a of args) {
-    if (a === '--stdin') flags.add('stdin');
-    else if (a.startsWith('-') && a.length > 1) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--stdin') {
+      flags.add('stdin');
+      continue;
+    }
+    if (a.startsWith('-') && a.length > 1) {
       const f = a.replace(/^-+/, '');
+      // 密码期限选项：-n 最短、-x 最长、-w 警告、-i 失效（支持 -x 90 与 -x90 两种写法）
+      if (/^[nxwi]/.test(f)) {
+        const key = f[0] as 'n' | 'x' | 'w' | 'i';
+        let v = f.slice(1);
+        if (!v) v = args[++i] ?? '';
+        if (!/^\d+$/.test(v)) return err(`passwd: 无效的 -${key} 值 '${v}'`);
+        nums[key] = parseInt(v, 10);
+        continue;
+      }
       if (f === 'stdin') flags.add('stdin');
       else for (const ch of f) flags.add(ch);
     } else user = a;
@@ -319,6 +333,13 @@ export const passwdCmd: CmdFunc = ({ s, args, stdin, openInteractive }) => {
   if (!rec) return err(`passwd: 未知的用户名 '${target}'`);
   if (s.currentUser !== 'root' && target !== s.currentUser) {
     return err('passwd: 您不能更改其他人的密码。');
+  }
+  if (Object.keys(nums).length > 0) {
+    if (nums.n !== undefined) rec.minDays = nums.n;
+    if (nums.x !== undefined) rec.maxDays = nums.x;
+    if (nums.w !== undefined) rec.warnDays = nums.w;
+    if (nums.i !== undefined) rec.inactiveDays = nums.i;
+    return { out: 'passwd: 操作成功' };
   }
   if (flags.has('l')) {
     rec.locked = true;

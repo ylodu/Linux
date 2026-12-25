@@ -624,3 +624,24 @@ describe('报错文案与真实 Linux 对齐', () => {
     expect(r2.ok).toBe(true);
   });
 });
+
+describe('passwd 密码期限选项', () => {
+  it('passwd -x 90 用户 可以设置最长使用天数（不进入改密码交互）', () => {
+    const { session, run, s } = mk();
+    run('useradd advanceduser');
+    run('echo "pw" | passwd --stdin advanceduser');
+    const r = run('passwd -x 90 advanceduser');
+    expect(r.ok).toBe(true);
+    expect(s.users.advanceduser.maxDays).toBe(90);
+    expect(session.interactive).toBeNull();
+    const r2 = run('passwd -n 2 -w 7 -i 30 advanceduser');
+    expect(r2.ok).toBe(true);
+    expect(s.users.advanceduser.minDays).toBe(2);
+    expect(s.users.advanceduser.warnDays).toBe(7);
+    expect(s.users.advanceduser.inactiveDays).toBe(30);
+    // 选项写成连在一起的形式也行
+    const r3 = run('passwd -x60 advanceduser');
+    expect(r3.ok).toBe(true);
+    expect(s.users.advanceduser.maxDays).toBe(60);
+  });
+});
