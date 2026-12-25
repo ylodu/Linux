@@ -660,6 +660,30 @@ export default function ExercisePanel({
             <div className="panel-count">
               显示 {list.length} 题（PPT 练习 {pptCount} / 原创题 {origCount}）
             </div>
+            <details className="storage-note">
+              <summary>数据存在哪里？怎么清理？</summary>
+              <div className="storage-note-body">
+                <p>所有做题记录、虚拟机状态只保存在当前浏览器的本地存储里，不会上传到服务器：</p>
+                <ul>
+                  <li>
+                    <b>localStorage</b>（按 F12 → Application → Local Storage 可查看/删除）：
+                    <code>linux-review.vm.v2</code> 虚拟机状态、
+                    <code>linux-review.answers.v1</code> 选择题作答、
+                    <code>linux-review.grades.v1</code> 实操题批改、
+                    <code>linux-review.records.v1</code> 做题记录、
+                    <code>linux-review.snapshot.v1</code> 保存的快照、
+                    <code>linux-review.theme</code> 深浅色主题
+                  </li>
+                  <li>
+                    <b>sessionStorage</b>：<code>linux-review.traceReturn.v1</code>（溯源返回位置，返回后自动清除）
+                  </li>
+                </ul>
+                <p>
+                  清理方法：浏览器设置 → 网站数据 → 删除本站点数据，即可全部清除（含快照与虚拟机状态）；
+                  「清空作答与批改记录」只清除作答、批改、记录，不清除虚拟机状态与快照。
+                </p>
+              </div>
+            </details>
           </div>
           {renderBlockNav(groupedList.map((g) => ({ project: g.project, label: g.label, count: g.ppt.length + g.original.length })))}
           <div className="panel-list" ref={listRef}>
