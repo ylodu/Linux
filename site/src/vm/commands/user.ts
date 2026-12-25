@@ -325,7 +325,12 @@ export const passwdCmd: CmdFunc = ({ s, args, stdin, openInteractive }) => {
         continue;
       }
       if (f === 'stdin') flags.add('stdin');
-      else for (const ch of f) flags.add(ch);
+      else {
+        for (const ch of f) {
+          if (!'ludS'.includes(ch)) return err(`passwd: 无效选项 -- '${ch}'`);
+          flags.add(ch);
+        }
+      }
     } else user = a;
   }
   const target = user || s.currentUser;
@@ -380,16 +385,24 @@ export const chageCmd: CmdFunc = ({ s, args }) => {
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '-l') opts.l = true;
-    else if (a === '-m') opts.m = parseInt(args[++i], 10);
-    else if (a === '-M') opts.M = parseInt(args[++i], 10);
-    else if (a === '-W') opts.W = parseInt(args[++i], 10);
-    else if (a === '-I') opts.I = parseInt(args[++i], 10);
-    else if (a === '-E') opts.E = args[++i];
-    else if (a === '-d') opts.d = args[++i];
-    else if (a.startsWith('-')) continue;
+    else if (a === '-m' || a === '-M' || a === '-W' || a === '-I') {
+      const v = args[++i];
+      if (v === undefined || !/^-?\d+$/.test(v)) return err(`chage: -${a[1]} 的参数无效: '${v ?? ''}'`);
+      const num = parseInt(v, 10);
+      if (a === '-m') opts.m = num;
+      else if (a === '-M') opts.M = num;
+      else if (a === '-W') opts.W = num;
+      else opts.I = num;
+    } else if (a === '-E' || a === '-d') {
+      const v = args[++i];
+      if (v === undefined) return err(`chage: -${a[1]} 需要参数`);
+      if (a === '-E') opts.E = v;
+      else opts.d = v;
+    } else if (a.startsWith('-')) return err(`chage: 无效选项 -- '${a}'`);
     else user = a;
   }
-  const target = user || s.currentUser;
+  if (!user) return err('chage: 缺少用户名（用法：chage [选项] 用户名）');
+  const target = user;
   const rec = s.users[target];
   if (!rec) return err(`chage: 用户 "${target}" 不存在`);
   if (opts.l) {

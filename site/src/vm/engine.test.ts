@@ -645,3 +645,15 @@ describe('passwd 密码期限选项', () => {
     expect(s.users.advanceduser.maxDays).toBe(60);
   });
 });
+
+describe('按标准语法校验参数', () => {
+  it('chage 缺少用户名时报错；passwd 未知选项报错；find -exec 支持 ; 与 + 结束符', () => {
+    const { run } = mk();
+    const r1 = run('chage -M 90');
+    expect(r1.ok).toBe(false);
+    expect(r1.output).toContain('缺少用户名');
+    expect(run('chage -M 90 user1').ok).toBe(true);
+    expect(run('passwd -z user1').ok).toBe(false);
+    expect(run('find /tmp -type f -exec rm {} +').ok).toBe(true);
+  });
+});

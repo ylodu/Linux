@@ -242,6 +242,26 @@ export function cdWentToParent(log: CommandLogEntry[]): boolean {
   return log.some((e) => e.ok && e.argv[0] === 'cd' && e.argv.slice(1).some((a) => /^\.\.(\/.*)?$/.test(a) || /(^|\/)\.\.\/?$/.test(a)));
 }
 
+/** 是否用绝对路径（参数以 / 开头）cd 进入了 abs */
+export function cdAbsoluteTo(log: CommandLogEntry[], abs: string): boolean {
+  return log.some(
+    (e) => e.ok && e.argv[0] === 'cd' && (e.argv[1] ?? '').startsWith('/') && resolveLogArg(e, e.argv[1]) === abs,
+  );
+}
+
+/** 是否用相对路径（参数不以 / 或 ~ 开头，配合执行时所在目录解析）cd 进入了 abs */
+export function cdRelativeTo(log: CommandLogEntry[], abs: string): boolean {
+  return log.some(
+    (e) =>
+      e.ok &&
+      e.argv[0] === 'cd' &&
+      !!e.argv[1] &&
+      !e.argv[1].startsWith('/') &&
+      !e.argv[1].startsWith('~') &&
+      resolveLogArg(e, e.argv[1]) === abs,
+  );
+}
+
 /** 某命令是否以解析后等于 targetAbs 的路径参数执行过（可选附加参数条件） */
 export function ranOnPath(
   log: CommandLogEntry[],

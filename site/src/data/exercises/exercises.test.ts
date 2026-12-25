@@ -215,14 +215,19 @@ describe('参考答案可达成判定', () => {
     expect(failedChecks(s, 'P2-05')).toEqual([]);
   });
 
-  it('P2-02 接受 cd /root、cd ../var/log 等写法', () => {
-    const s = runAll(['cd /root', 'pwd', 'cd ../var/log', 'cd ..', 'ls -l']);
-    expect(failedChecks(s, 'P2-02')).toEqual([]);
+  it('P2-02 接受 cd ~ 回家与绝对路径 /var/log，拒绝用绝对路径回家', () => {
+    const ok = runAll(['cd ~', 'pwd', 'cd /var/log', 'cd ..', 'ls -l']);
+    expect(failedChecks(ok, 'P2-02')).toEqual([]);
+    const bad = runAll(['cd /root', 'pwd', 'cd /var/log', 'cd ..', 'ls -l']);
+    expect(failedChecks(bad, 'P2-02')).toContain('曾无参数 cd 回家目录');
   });
 
-  it('P2-04 接受绝对路径切换 /usr/bin', () => {
-    const s = runAll(['cd /usr/share', 'cd /usr/bin', 'pwd', 'cd /home', 'cd ..']);
-    expect(failedChecks(s, 'P2-04')).toEqual([]);
+  it('P2-04 按题目要求区分绝对路径与相对路径', () => {
+    const ok = runAll(['cd /usr/share', 'cd ../bin', 'pwd', 'cd /home', 'cd ..']);
+    expect(failedChecks(ok, 'P2-04')).toEqual([]);
+    // 用绝对路径进入 /usr/bin 不符合“使用相对路径”的要求
+    const bad = runAll(['cd /usr/share', 'cd /usr/bin', 'pwd', 'cd /home', 'cd ..']);
+    expect(failedChecks(bad, 'P2-04')).toContain('用相对路径进入 ../bin');
   });
 
   it('P2-06 接受 cd 后在当前目录用相对路径操作，且 rmdir 非空失败也算尝试过', () => {

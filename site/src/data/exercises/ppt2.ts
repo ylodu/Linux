@@ -22,6 +22,8 @@ import {
   hasRecursiveForce,
   cdTargets,
   cdWentToParent,
+  cdAbsoluteTo,
+  cdRelativeTo,
   entryPaths,
   ranEntry,
   ranTouching,
@@ -50,7 +52,7 @@ export const ppt2: TaskExercise[] = [
       ck('进入过 /etc 的子目录（/etc/ssh）', (_s, log) => cdTargets(log).includes('/etc/ssh')),
       ck('用 cd .. 返回过父目录', (_s, log) => cdWentToParent(log)),
       ck('用 ls -a 查看了包含隐藏文件的内容', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a'))),
-      ck('当前位于 /boot/grub2', (s) => s.cwd === '/boot/grub2'),
+      ck('当前位于 /boot/grub2', (s, log) => s.cwd === '/boot/grub2' && cdAbsoluteTo(log, '/boot/grub2')),
     ],
   }),
   task({
@@ -66,8 +68,9 @@ export const ppt2: TaskExercise[] = [
       st('使用命令以长格式显示当前目录下所有文件和目录的详细信息。', 'ls -l'),
     ],
     checks: [
-      ck('曾无参数 cd 回家目录', (_s, log) => cdTargets(log).includes('/root')),
-      ck('用绝对路径进入过 /var/log', (_s, log) => cdTargets(log).includes('/var/log')),
+      ck('曾无参数 cd 回家目录', (_s, log) =>
+        log.some((e) => e.ok && e.argv[0] === 'cd' && (e.argv.length === 1 || /^~\/?$/.test(e.argv[1] ?? '')))),
+      ck('用绝对路径进入过 /var/log', (_s, log) => cdAbsoluteTo(log, '/var/log')),
       ck('用 pwd 查看过路径', (_s, log) => ran(log, 'pwd')),
       ck('用 ls -l 查看了长格式', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'l'))),
       ck('当前位于 /var', (s) => s.cwd === '/var'),
@@ -86,9 +89,9 @@ export const ppt2: TaskExercise[] = [
       st('使用命令以递归的方式显示当前目录及其所有子目录中的所有内容。', 'ls -R'),
     ],
     checks: [
-      ck('用 cd / 进入根目录', (_s, log) => cdTargets(log).includes('/')),
+      ck('用 cd / 进入根目录', (_s, log) => cdAbsoluteTo(log, '/')),
       ck('用 ls -a 查看隐藏文件', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a'))),
-      ck('用相对路径 cd boot/grub2 进入目录', (_s, log) => cdTargets(log).includes('/boot/grub2')),
+      ck('用相对路径 cd boot/grub2 进入目录', (_s, log) => cdRelativeTo(log, '/boot/grub2')),
       ck('用 pwd 查看了路径', (_s, log) => ran(log, 'pwd')),
       ck('用 ls -R 递归查看', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'R'))),
       ck('当前位于 /boot/grub2', (s) => s.cwd === '/boot/grub2'),
@@ -107,10 +110,10 @@ export const ppt2: TaskExercise[] = [
       st('使用相对路径，退回到上一级目录（即系统的根目录 /）。', 'cd ..'),
     ],
     checks: [
-      ck('用绝对路径进入 /usr/share', (_s, log) => cdTargets(log).includes('/usr/share')),
-      ck('用相对路径进入 ../bin', (_s, log) => cdTargets(log).includes('/usr/bin')),
+      ck('用绝对路径进入 /usr/share', (_s, log) => cdAbsoluteTo(log, '/usr/share')),
+      ck('用相对路径进入 ../bin', (_s, log) => cdRelativeTo(log, '/usr/bin')),
       ck('用 pwd 验证路径', (_s, log) => ran(log, 'pwd')),
-      ck('进入了 /home 并退回上一级', (_s, log) => cdTargets(log).includes('/home') && (cdWentToParent(log) || cdTargets(log).includes('/'))),
+      ck('进入了 /home 并退回上一级', (_s, log) => cdAbsoluteTo(log, '/home') && cdRelativeTo(log, '/')),
       ck('当前位于根目录 /', (s) => s.cwd === '/'),
     ],
   }),
@@ -122,7 +125,7 @@ export const ppt2: TaskExercise[] = [
     steps: [
       st('在不打开文件的情况下，显示 /etc/passwd 文件的前 5 行内容。', 'head -n 5 /etc/passwd'),
       st('接着，显示同一个文件的最后 5 行内容。', 'tail -n 5 /etc/passwd'),
-      st('使用一个命令确定你当前的工作目录，接着切换到 /etc 目录下，不使用绝对路径（先回家目录或确认当前路径后用相对路径）。', 'pwd\ncd ~\ncd etc'),
+      st('使用一个命令确定你当前的工作目录，接着切换到 /etc 目录下，不使用绝对路径（先回家目录或确认当前路径后用相对路径）。', 'pwd\ncd ~\ncd ../etc'),
       st('返回到你的家目录，再使用一条命令列出你家目录下所有的目录和子目录中的文件，包括隐藏文件。', 'cd\nls -laR   （或 ls -alR）'),
       st('切换到目录 /usr/local/bin，再使用相对路径切换到 /usr/local/share。', 'cd /usr/local/bin\ncd ../share'),
       st('使用 more 命令查看 /etc/fstab 文件的内容，并尝试前进几页。', 'more /etc/fstab'),
@@ -133,9 +136,9 @@ export const ppt2: TaskExercise[] = [
     checks: [
       ck('用 head -n 5 查看前 5 行', (_s, log) => ranEntry(log, 'head', (e) => /(^|\s)(-n\s*5|-5)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
       ck('用 tail -n 5 查看最后 5 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*5|-5)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
-      ck('用 pwd 确认路径并用相对路径进入 /etc', (_s, log) => ran(log, 'pwd') && cdTargets(log).includes('/etc')),
+      ck('用 pwd 确认路径并用相对路径进入 /etc', (_s, log) => ran(log, 'pwd') && cdRelativeTo(log, '/etc')),
       ck('用 ls -laR（含 a 与 R）递归列出隐藏文件', (_s, log) => ranWith(log, 'ls', (argv) => hasFlag(argv, 'a') && hasFlag(argv, 'R'))),
-      ck('从 /usr/local/bin 用相对路径切到 ../share', (_s, log) => cdTargets(log).includes('/usr/local/bin') && cdTargets(log).includes('/usr/local/share')),
+      ck('从 /usr/local/bin 用相对路径切到 ../share', (_s, log) => cdTargets(log).includes('/usr/local/bin') && cdRelativeTo(log, '/usr/local/share')),
       ck('用 more 查看过 /etc/fstab', (_s, log) => ranTouching(log, 'more', '/etc/fstab')),
       ck('用 cat -n 查看 /etc/profile（每行编号）', (_s, log) => ranEntry(log, 'cat', (e) => hasFlag(e.argv, 'n') && entryPaths(e).includes('/etc/profile'))),
       ck('用 tail -n 12 查看最后 12 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*12|-12)(\s|$)/.test(e.raw) && entryPaths(e).includes('/etc/passwd'))),
@@ -202,7 +205,9 @@ export const ppt2: TaskExercise[] = [
       st('用 ls 确认 WorkSpace 下只剩 Data，且 Data 中有 profile。', 'ls ~/WorkSpace\nls ~/WorkSpace/Data'),
     ],
     checks: [
-      ck('cp 复制了 /etc/profile 到 Data', (_s, log) => ranCopyTo(log, '/etc/profile', '/root/WorkSpace/Data')),
+      ck('cp 复制了 /etc/profile 到 Data', (_s, log) =>
+        ranCopyTo(log, '/etc/profile', '/root/WorkSpace/Data') &&
+        ranEntry(log, 'cp', (e) => e.argv.slice(1).includes('/etc/profile'))),
       ck('/root/WorkSpace/Data/profile 存在', (s) => contentOf(s, '/root/WorkSpace/Data/profile') === contentOf(s, '/etc/profile')),
       ck('用 head -n 6 查看前 6 行', (_s, log) => ranEntry(log, 'head', (e) => /(^|\s)(-n\s*6|-6)(\s|$)/.test(e.raw) && entryPaths(e).some((p) => p === '/root/WorkSpace/Data/profile' || p.endsWith('/profile')))),
       ck('用 tail -n 8 查看最后 8 行', (_s, log) => ranEntry(log, 'tail', (e) => /(^|\s)(-n\s*8|-8)(\s|$)/.test(e.raw) && entryPaths(e).some((p) => p === '/root/WorkSpace/Data/profile'))),
